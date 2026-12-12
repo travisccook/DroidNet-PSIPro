@@ -29,6 +29,7 @@
 #   7. scale-math oracle: the clean-room driver's scalers == FastLED 3.5.0 == the mock
 #   8. HSV oracle: CE_RAINBOW (CHSV->CRGB) == FastLED 3.5.0 hsv2rgb_rainbow (full cube)
 #   9. REAL cross-compile for the ATmega32U4 (optional; needs PlatformIO)
+#   9c. both Pro Micro images byte-identical to avr_baseline.sha256 (optional; needs PlatformIO)
 #   R2 review (last): the independent review's findings on the R2 line; fails while one is open
 set -e
 cd "$(dirname "$0")"
@@ -45,6 +46,20 @@ pick_san_cxx() {
     if "$c" -fsanitize=address,undefined "$T/san.cpp" -o "$T/san" >/dev/null 2>&1; then echo "$c"; return 0; fi
   done
   return 1
+}
+# run_for <seconds> <command...>: run the command for at most that long (exit 124 on the limit, as timeout does).
+# macOS has no `timeout`: use coreutils' (timeout, or gtimeout), else a python3 subprocess.
+run_for() {
+  if command -v timeout >/dev/null 2>&1; then timeout "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then gtimeout "$@"
+  else
+    python3 -I -c '
+import subprocess, sys
+try:
+    sys.exit(subprocess.run(sys.argv[2:], timeout=float(sys.argv[1])).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)' "$@"
+  fi
 }
 CXX_SAN="$(pick_san_cxx)" || { echo "FAIL: no compiler here links -fsanitize=address,undefined"; exit 1; }
 export CXX_SAN
@@ -445,6 +460,13 @@ gate PSIPro 28416 256
 gate PSIPro-i2c 28160 128
 fi   # PlatformIO present
 
+echo "[9c] the Pro Micro images are byte-identical to the baseline (avr_identity.sh) -- optional"
+if [ -n "$PIO" ]; then
+  PIO="$PIO" ./avr_identity.sh
+else
+  echo "SKIP: needs PlatformIO"
+fi
+
 echo "[10] simavr: millis() rate per look, the show lifecycle, S9 on the wire, WS2812 waveform, CPU cost -- optional"
 # The host mocks have an ideal clock and a free show(). These five probes run real AVR code in
 # simavr (test/simavr/README.md): the firmware's millis() against Timer1 for each contract look,
@@ -459,7 +481,7 @@ if [ -n "$PIO" ] && [ -x "$SIMAVR" ]; then
   simrun() {  # <project> <seconds> <log> [simavr args...]: build, run until the timeout, clean the log
     p=$1; secs=$2; log=$3; shift 3
     ( cd "../simavr/$p" && "$PIO" run -s ) > "$log.build" 2>&1 || { cat "$log.build"; echo "FAIL: the $p probe did not build"; exit 1; }
-    timeout "$secs" "$SIMAVR" -m atmega32u4 -f 16000000 "$@" "../simavr/$p/.pio/build/${SIMENV:-$p}/firmware.elf" \
+    run_for "$secs" "$SIMAVR" -m atmega32u4 -f 16000000 "$@" "../simavr/$p/.pio/build/${SIMENV:-$p}/firmware.elf" \
       > "$log.raw" 2>&1 || true
     sed 's/\x1b\[[0-9;]*m//g; s/\.\.$//' "$log.raw" > "$log"
   }
