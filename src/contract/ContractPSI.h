@@ -151,6 +151,9 @@ static uint32_t       g_lastLineMs = 0;            // L2: the last well-formed l
 // parser: nothing here may wait on the serial port, or a burst of lines would overrun it.
 static char    g_replyUnit  = 0;                   // 'F' or 'R' while a reply is owed
 static uint8_t g_replyRoute = 0;
+#ifdef PSI_MESH
+static uint8_t g_replySender = 0;                  // who asked: where a reply with r=0 goes
+#endif
 // S6 and the give-back. g_owned: the contract holds the panel (a look, a dark baseline or a pulse),
 // so the owner's own 3P state below is saved and is put back when the panel is given back.
 static bool    g_owned        = false;
@@ -807,6 +810,9 @@ inline void applyContract(const ParsedContract& p, uint16_t lineCrc, uint32_t no
       break;
 
     case CV_QUERY:                                     // section 10: by name and with a route, or no reply
+#ifdef PSI_MESH
+      if (contractQueryAnswerable(p)) g_replySender = psiLineSender();
+#endif
       if (contractQueryAnswerable(p)) { g_replyUnit = p.unit; g_replyRoute = pr.route; }
       break;
 
@@ -825,6 +831,26 @@ inline void contractPulseTick() {
   }
 }
 
+#ifdef PSI_MESH
+// Called every loop pass: an owed Q reply goes to the WCB that r=<n> names, or with r=0 to whoever asked (psiReply(),
+// mesh/mesh_lines.h). The mesh does the routing, so the text has no ";W<n>," and no '\r'. No WCB has a number above
+// 20: such a route gets no reply.
+inline void contractReplyTick() {
+  if (!g_replyUnit) return;
+  const uint8_t target = g_replyRoute ? g_replyRoute : g_replySender;
+  if (target <= 20) {
+    char buf[CONTRACT_REPLY_MAX];
+    const uint8_t n = contractFormatQuery(buf, sizeof buf, 0, 'P', g_replyUnit, PSI_SCORE_CAP,
+                                          g_u.scoreLen, g_u.loadOk, g_clock.running ? g_clock.bpm : 0);
+    buf[n - 1] = '\0';                                 // over the '\r' that ends it
+    psiReply(target, buf);
+  }
+  g_replyUnit = 0;
+}
+
+// A show is loaded or running (M:v=show until it ends, by M:v=idle or otherwise): no moment to replace the firmware.
+inline bool contractShowArmed() { return g_u.inShow; }
+#else
 // Called every loop pass: send an owed Q reply when it cannot block and cannot land inside a WDP
 // announce. Not while an announce is in flight, and only when the whole reply (57 bytes at most)
 // fits the serial TX buffer. One reply a pass; a second Q before the first is answered replaces it.
@@ -836,6 +862,7 @@ inline void contractReplyTick() {
   serialPort->write((const uint8_t*)buf, n);
   g_replyUnit = 0;
 }
+#endif  // PSI_MESH
 
 // Called inside the 25 ms loop gate. Returns true when the contract owns the frame (so the native
 // runPattern path is skipped). Watchdog, held look, score, accent, envelope, then render.

@@ -24,7 +24,7 @@ static void fresh() {   // a blank chip, the way a board comes out of the box
   psiPrefs.end(); psiPrefsOpen = false;
 }
 static void run(uint32_t from, uint32_t to) {
-  for (uint32_t t = from; t < to; t++) { g_mock_millis = t; loop(); serialEventRun(); }
+  for (uint32_t t = from; t < to; t++) { g_mock_millis = t; loop(); }
 }
 static bool allScales(uint8_t v) {
   if (g_scales.empty()) return false;
@@ -108,7 +108,7 @@ int main() {
   g_mock_millis = 0;
   setup();
   CHECK(psiRoleFront());
-  Serial1.feed("0T5\r");
+  CHECK(meshPush(2, "0T5"));
   run(1, 600);
   CHECK(allScales(20));
   CHECK(g_scales.size() > 3);
@@ -117,21 +117,21 @@ int main() {
   // "1P0": the pot is not an option. Still 20, nothing written.
   const unsigned w2 = g_prefs_writes;
   g_mock_analog = 1000;                               // a pot, were there one, turned up
-  Serial1.feed("1P0\r");
+  CHECK(meshPush(2, "1P0"));
   run(600, 1200);
   CHECK(brightness() == 20);
   CHECK(g_prefs_writes == w2);
   CHECK(PSI_SETTING_READ(externalPOTAddress) == 1);
 
-  // "2P250": 200, saved, and 200 after a restart (with the scale a plain show() uses).
-  Serial1.feed("2P250\r");
+  // "2P250": 200, saved, and 200 after a restart.
+  CHECK(meshPush(2, "2P250"));
   run(1200, 1800);
   CHECK(brightness() == 200);
   psiPrefs.end(); psiPrefsOpen = false;               // the restart: the namespace is closed, the store stays
   g_scales.clear();
   setup();
   CHECK(brightness() == 200);
-  Serial1.feed("0T5\r");
+  CHECK(meshPush(2, "0T5"));
   run(1800, 2400);
   CHECK(allScales(200));
 

@@ -6,6 +6,7 @@
 // run.sh builds this file three times: as the two environments are built (-DPSI_NO_STRIP_LOOKS,
 // and with -DPSI_ENABLE_I2C as well), and with every look (no flag: the six strip and hue looks,
 // which no environment links in R1). Scenarios that only make sense in one of them sit under #ifdef.
+// A fourth build (stage 11) is the ESP32 one: every look, a 32-section table, lines from the mesh.
 #define GREEN 0x00ff00
 #define MAGENTA 0xff00ff
 #define CYAN 0x00ffff
@@ -532,15 +533,15 @@ static void a_verified_load_plays_and_reports_ok() {
   loadTwo((uint16_t)(crc16(kL0) ^ crc16(kL1)), 2);
   runTo(3000);
   CHECK(shown(2900).allAre(GREEN), "a good load plays");
-  char want[64]; snprintf(want, sizeof want, ";S0!PFq:ver=1.4,rel=2,cap=%d,n=2,ok=1,bpm=0\r", (int)PSI_SCORE_CAP);
-  CHECK(strstr(Serial1.txLog, want) != nullptr, "Q:r=0 after a good V (tx: %s)", Serial1.txLog);
+  const std::string want = wireReply(0, "PFq:ver=1.4,rel=2,cap=" + std::to_string(PSI_SCORE_CAP) + ",n=2,ok=1,bpm=0");
+  CHECK(strstr(wireLog(), want.c_str()) != nullptr, "Q:r=0 after a good V (tx: %s)", wireLog());
 }
 // n and k do not depend on a line delivered twice (a mesh retry) or on the order of arrival.
 static void a_line_delivered_twice_is_harmless() {
   boot();
   loadTwo((uint16_t)(crc16(kL0) ^ crc16(kL1)), 2, true);
   runTo(3000);
-  CHECK(shown(2900).allAre(GREEN) && strstr(Serial1.txLog, ",n=2,ok=1,"), "a repeated line changes neither n nor k (tx: %s)", Serial1.txLog);
+  CHECK(shown(2900).allAre(GREEN) && strstr(wireLog(), ",n=2,ok=1,"), "a repeated line changes neither n nor k (tx: %s)", wireLog());
 }
 // A board that did not get its whole show goes back to its native look, which the owner can see
 // with no return path, and says ok=2 until the next M:v=show.
@@ -550,7 +551,7 @@ static void a_bad_checksum_gives_the_panel_back() {
   at(4000, "!PFQ:r=0");
   runTo(5000);
   CHECK(swipeAt(2900), "a bad load must return to the swipe, Play or no Play");
-  CHECK(countOf(Serial1.txLog, ",n=0,ok=2,") == 2, "Q after a bad V reports ok=2, and still does 3 s later (tx: %s)", Serial1.txLog);
+  CHECK(countOf(wireLog(), ",n=0,ok=2,") == 2, "Q after a bad V reports ok=2, and still does 3 s later (tx: %s)", wireLog());
 }
 static void a_short_count_gives_the_panel_back() {
   boot();
@@ -586,36 +587,38 @@ static void a_failed_load_drops_scored_lines_until_the_next_show() {
   runTo(6000);
   for (const Frame& f : between(2000, 3990))
     if (f.allAre(CYAN)) { CHECK(false, "t=%u: a scored line after a failed V played", f.t); break; }
-  CHECK(strstr(Serial1.txLog, ",n=0,ok=2,") != nullptr, "the late line was not stored (tx: %s)", Serial1.txLog);
-  CHECK(shown(5900).allAre(GREEN) && strstr(Serial1.txLog, ",n=1,ok=1,"), "the next M:v=show loads and plays (tx: %s)", Serial1.txLog);
+  CHECK(strstr(wireLog(), ",n=0,ok=2,") != nullptr, "the late line was not stored (tx: %s)", wireLog());
+  CHECK(shown(5900).allAre(GREEN) && strstr(wireLog(), ",n=1,ok=1,"), "the next M:v=show loads and plays (tx: %s)", wireLog());
 }
 // A scored A carries its look. Without i= it is dropped, and V then sees a line missing.
 static void a_scored_line_without_a_look_is_dropped() {
   boot();
   at(1000, "!**M:v=show"); at(1001, "!P*A:c=00ff00,at=0"); at(1002, "!PFQ:r=0"); at(1100, "!**C:bpm=120,bpb=4,beat=0");
   runTo(3000);
-  CHECK(strstr(Serial1.txLog, ",n=0,ok=0,") != nullptr, "nothing was stored (tx: %s)", Serial1.txLog);
+  CHECK(strstr(wireLog(), ",n=0,ok=0,") != nullptr, "nothing was stored (tx: %s)", wireLog());
   CHECK(mostLit(1200, 3000) == 0, "the show began with nothing to play: dark");
 }
 // The reply, byte for byte: routed back the way SHADOW routes its replies, so a dome board never
 // puts a bare line on the bus for the WCB to broadcast. Unpadded decimals, a trailing \r.
+// (On the mesh the text goes to the one WCB instead, and r=99 gets no reply: no WCB has that number.)
 static void the_query_reply_is_byte_exact() {
   boot();
   at(1000, "!**C:bpm=128,ph=0,bpb=4,beat=0"); at(1100, "!PFQ:r=0");
   at(2000, "!PFQ:r=7"); at(3000, "!PFQ:r=99");
   at(4000, "!**C:bpm=0"); at(4100, "!PFQ:r=0");        // C6: a held clock reports 0
   runTo(5000);
-  const char* tx = Serial1.txLog;
-  char want[80];
-  snprintf(want, sizeof want, ";S0!PFq:ver=1.4,rel=2,cap=%d,n=0,ok=0,bpm=128\r", (int)PSI_SCORE_CAP);
-  CHECK(strstr(tx, want) != nullptr, "r=0: straight to the Pi's own WCB (tx: %s)", tx);
-  snprintf(want, sizeof want, ";W7,;S0!PFq:ver=1.4,rel=2,cap=%d,n=0,ok=0,bpm=128\r", (int)PSI_SCORE_CAP);
-  CHECK(strstr(tx, want) != nullptr, "r=7: by way of WCB 7 (tx: %s)", tx);
-  snprintf(want, sizeof want, ";W99,;S0!PFq:ver=1.4,rel=2,cap=%d,n=0,ok=0,bpm=128\r", (int)PSI_SCORE_CAP);
-  CHECK(strstr(tx, want) != nullptr, "r=99: the longest route (tx: %s)", tx);
-  snprintf(want, sizeof want, ";S0!PFq:ver=1.4,rel=2,cap=%d,n=0,ok=0,bpm=0\r", (int)PSI_SCORE_CAP);
-  CHECK(strstr(tx, want) != nullptr, "a held clock reads 0 (tx: %s)", tx);
-  CHECK(countOf(tx, "q:ver=") == 4, "four queries, four replies: saw %u", countOf(tx, "q:ver="));
+  const char* tx = wireLog();
+  const std::string head = "PFq:ver=1.4,rel=2,cap=" + std::to_string(PSI_SCORE_CAP) + ",n=0,ok=0,bpm=";
+  CHECK(strstr(tx, wireReply(0, head + "128").c_str()) != nullptr, "r=0: straight to the Pi's own WCB (tx: %s)", tx);
+  CHECK(strstr(tx, wireReply(7, head + "128").c_str()) != nullptr, "r=7: by way of WCB 7 (tx: %s)", tx);
+#ifdef PSI_MESH
+  const unsigned replies = 3;
+#else
+  const unsigned replies = 4;
+  CHECK(strstr(tx, wireReply(99, head + "128").c_str()) != nullptr, "r=99: the longest route (tx: %s)", tx);
+#endif
+  CHECK(strstr(tx, wireReply(0, head + "0").c_str()) != nullptr, "a held clock reads 0 (tx: %s)", tx);
+  CHECK(countOf(tx, "q:ver=") == replies, "four queries, %u replies: saw %u", replies, countOf(tx, "q:ver="));
 }
 // No r=, an r= that is not a number from 0 to 99, a wildcard, or the other PSI: no reply at all.
 static void a_query_that_cannot_be_routed_is_not_answered() {
@@ -623,7 +626,7 @@ static void a_query_that_cannot_be_routed_is_not_answered() {
   at(1000, "!PFQ"); at(1100, "!**Q:r=0"); at(1200, "!P*Q:r=0"); at(1300, "!PRQ:r=0");
   at(1400, "!PFQ:r=zz"); at(1500, "!PFQ:r=100"); at(1600, "!PFQ:r="); at(1700, "!PFQ:r=-1");
   runTo(3000);
-  CHECK(strstr(Serial1.txLog, "q:ver=") == nullptr, "none of these is answered (tx: %s)", Serial1.txLog);
+  CHECK(strstr(wireLog(), "q:ver=") == nullptr, "none of these is answered (tx: %s)", wireLog());
 }
 
 // ---- section 12: flash, pulse and scan have ONE timing definition, the core's -------------------
@@ -862,7 +865,7 @@ static void x_drops_a_held_look() {
 }
 
 // ---- section 6: capacity and every-N accents; section 11: lines back to back ----------------------
-// Every section of a full table plays (16 in the serial-only build, 12 with I2C), and the whole
+// Every section of a full table plays (16 in the serial-only build, 12 with I2C, 32 on the mesh), and the whole
 // load arrives as ONE burst with no gap between lines, over 400 bytes of it.
 static void a_full_table_arrives_in_one_burst_and_plays() {
   boot();
@@ -949,8 +952,8 @@ static void a_scored_native_off_the_list_fails_v() {
   at(1000, "!**M:v=show"); at(1001, "!P*A:i=native:15,at=0"); at(1002, "!P*A:i=native:2,at=8"); at(1003, "!PFQ:r=0");
   at(1004, v); at(1005, "!PFQ:r=0");
   runTo(3000);
-  CHECK(strstr(Serial1.txLog, ",n=1,ok=0,") != nullptr, "only the allowed section was stored (tx: %s)", Serial1.txLog);
-  CHECK(strstr(Serial1.txLog, ",n=0,ok=2,") != nullptr && swipeAt(2900), "V fails and the board is given back (tx: %s)", Serial1.txLog);
+  CHECK(strstr(wireLog(), ",n=1,ok=0,") != nullptr, "only the allowed section was stored (tx: %s)", wireLog());
+  CHECK(strstr(wireLog(), ",n=0,ok=2,") != nullptr && swipeAt(2900), "V fails and the board is given back (tx: %s)", wireLog());
 }
 
 // ---- native corner cases the upstream differential found ----------------------------------------

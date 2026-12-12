@@ -17,6 +17,7 @@
 #   1d. the WDP announce in the firmware: main.cpp + mocks (TX room, the Q reply, the jumper, the seed),
 #       with the contract layer and without it
 #   1e. the ESP32 build's saved settings, role and brightness (PSI_MESH, the Preferences mock)
+#   1k. the mesh command path: the line queue, and main.cpp (PSI_MESH) behind the WCB_Client mock
 #   2. psi_vm.h decode-walk test (every VM program: known ops, in-bounds arities, reaches OP_END)
 #   3. (retired: the firmware-layer guards are timeline scenarios now, stage 6c, on the real main.cpp)
 #   4. command-buffer width guard (the longest v1.3 scored line is 102 chars)
@@ -31,6 +32,7 @@
 #   8. HSV oracle: CE_RAINBOW (CHSV->CRGB) == FastLED 3.5.0 hsv2rgb_rainbow (full cube)
 #   9. REAL cross-compile for the ATmega32U4 (optional; needs PlatformIO)
 #   9c. both Pro Micro images byte-identical to avr_baseline.sha256 (optional; needs PlatformIO)
+#   11. the ESP32 build (PSI_MESH, 32 sections, every look) against the same goldens and scenarios
 #   R2 review (last): the independent review's findings on the R2 line; fails while one is open
 set -e
 cd "$(dirname "$0")"
@@ -150,6 +152,18 @@ echo "[1e/9] ESP32 saved settings, role and brightness (PSI_MESH, Preferences mo
     -Wno-macro-redefined -DPSI_NO_STRIP_LOOKS -DPSI_MESH -I native_mocks -I mesh_mocks -I ../../include \
     '-DWDP_FW="abcdef0"' test_psi_settings.cpp -o "$T/psi_settings"
 "$T/psi_settings"
+echo "[1k] commands from the mesh, replies to one WCB (PSI_MESH, WCB_Client mock)"
+# src/mesh/line_queue.h (from the Flthy port) carries each line from WCB_Client's Wi-Fi-task callback to loop(): order,
+# the newest refused and counted when full, the cut at LEN-1 and at CR/LF.
+"$CXX_SAN" -std=c++17 -Wall -Wextra -O1 -fsanitize=address,undefined -fno-sanitize-recover=all \
+    test_line_queue.cpp -o "$T/psi_line_queue"
+"$T/psi_line_queue"
+# src/mesh/mesh_lines.h in the firmware: one line a pass, a 32-section show in one burst, 103 characters at most, the
+# front and rear addresses, and the Q reply to the WCB that asked, to the one r= names, or to the USB console.
+"$CXX_SAN" -std=gnu++17 -O1 -fsigned-char -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra \
+    -Wno-macro-redefined -DPSI_MESH -DPSI_SCORE_CAP=32 -I native_mocks -I mesh_mocks -I ../../include \
+    '-DWDP_FW="abcdef0"' test_mesh_lines.cpp -o "$T/psi_mesh_lines"
+"$T/psi_mesh_lines"
 echo "[2/9] psi_vm.h decode-walk test"
 # Structural check of every VM program (test/host/test_psi_vm.cpp): ops are known,
 # arities consume in-bounds bytes, every program reaches OP_END within its array. Built
@@ -517,6 +531,45 @@ else
   echo "SKIP: needs PlatformIO and its simavr package:"
   echo "      pip install platformio && pio pkg install -g --tool platformio/tool-simavr"
 fi
+
+echo "[11] the ESP32 build against the same goldens and scenarios (PSI_MESH, 32 sections, every look)"
+# The harnesses of stages 6 and 6c, built as the ESP32 image is: settings in the Preferences mock, lines through
+# meshPush(), replies from meshSend. The goldens are the committed ones. What is left out is listed here by name, and
+# only for needing the pot, the Pro Micro's serial port or its 16-section limit: anything else that differs is a bug.
+MESH_FLAGS="-std=gnu++17 -O1 -fsigned-char -fsanitize=address,undefined -fno-sanitize-recover=all -w
+    -DPSI_MESH -DPSI_SCORE_CAP=32 -I . -I native_mocks -I mesh_mocks -I ../../include"
+# shellcheck disable=SC2086
+"$CXX_SAN" $MESH_FLAGS '-DWDP_FW="abcdef0"' golden_native.cpp -o "$T/psi_golden_mesh"
+# shellcheck disable=SC2086
+"$CXX_SAN" $MESH_FLAGS '-DWDP_FW="abcdef0"' test_timeline.cpp -o "$T/psi_timeline_mesh"
+cat > "$T/mesh_left_out.txt" <<'LEFT_OUT'
+golden   mode15_alwayson                  the pot: a blank EEPROM (ff) takes the brightness from it
+golden   mode02_alwayson                  the pot: a blank EEPROM (ff) takes the brightness from it
+golden   mode19_alwayson                  the pot: a blank EEPROM (ff) takes the brightness from it
+scenario the_pot_turned_mid_show_is_kept  the pot: the owner turns it during a show
+LEFT_OUT
+left_out() { awk -v k="$1" -v n="$2" '$1 == k && $2 == n {f = 1} END {exit !f}' "$T/mesh_left_out.txt"; }
+ngold=0; nscen=0; nleft=0
+while read -r name cmd ms jumper ee pot at; do
+  [ -z "$name" ] && continue
+  if left_out golden "$name"; then nleft=$((nleft + 1)); continue; fi
+  "$T/psi_golden_mesh" --cmd "$cmd" --ms "$ms" --jumper "$jumper" \
+    --eeprom "$ee" --pot "$pot" --at "${at:-0}" --out "$T/mesh.psig" 2>"$T/mesh.out" || { cat "$T/mesh.out"; echo "FAIL: $name"; exit 1; }
+  if ! cmp -s "golden/$name.psig" "$T/mesh.psig"; then
+    echo "GOLDEN MISMATCH on the ESP32 build: $name"
+    python3 golden_compare.py "golden/$name.psig" "$T/mesh.psig" || true
+    exit 1
+  fi
+  ngold=$((ngold + 1))
+done < golden_matrix.txt
+for s in $("$T/psi_timeline_mesh" --list); do
+  if left_out scenario "$s"; then nleft=$((nleft + 1)); continue; fi
+  "$T/psi_timeline_mesh" "$s" > "$T/scenario.out" 2>&1 || { cat "$T/scenario.out"; echo "FAIL: psi_timeline_mesh $s"; exit 1; }
+  nscen=$((nscen + 1))
+done
+echo "      $ngold captures identical, $nscen scenarios ok, $nleft left out:"
+sed 's/^/        /' "$T/mesh_left_out.txt"
+if [ "$nleft" -ne "$(wc -l < "$T/mesh_left_out.txt")" ]; then echo "FAIL: the list names a row or scenario that does not exist"; exit 1; fi
 
 echo "[R2 review] the independent review of the R2 line (0e87a91..be6e9d2), 2026-11-21"
 # REVIEW FINDINGS, not the layer's own tests. Last, so that every stage above has run first. The

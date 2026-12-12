@@ -5,7 +5,11 @@
 #include "native_mocks/Arduino.h"
 // (native_mocks/FastLED.h is not included here: main.cpp names the S9 frame gate and then includes
 // <FastLED.h> itself. ContractPSI.h refuses to build if the mock was compiled without the gate.)
+#ifdef PSI_MESH                     // the ESP32 build: settings in Preferences, lines from the mesh (run.sh stage 11)
+#include "Preferences.h"            // mesh_mocks
+#else
 #include "native_mocks/EEPROM.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -20,6 +24,15 @@ static void frameHook(const CRGB* leds_, int n, uint8_t scale) {
   fputc(scale, g_out);
   fwrite(leds_, sizeof(CRGB), (size_t)n, g_out);
   g_frameCount++;
+}
+
+// One command line, as this build receives it.
+static void feedLine(const char* line) {
+#ifdef PSI_MESH
+  if (!meshPush(2, line)) { fprintf(stderr, "the mesh queue refused: %s\n", line); exit(2); }
+#else
+  Serial1.feed(line); Serial1.feed("\r");
+#endif
 }
 
 int main(int argc, char** argv) {
@@ -46,7 +59,7 @@ int main(int argc, char** argv) {
 
   g_avr_next = (uint32_t)seed;
   g_mock_analog = pot;
-  g_mock_pins[JUMP_FRONT_REAR] = strcmp(jumper, "rear") ? 1 : 0;
+  const bool front = strcmp(jumper, "rear") != 0;
   // EEPROM image at the sketch's three config cells (include/config.h:349-352).
   // The placeholders in the task brief (ALWAYS_ON_CONFIG_ADDRESS,
   // INTERNAL_BRIGHTNESS_CONFIG_ADDRESS, GLOBAL_BRIGHTNESS_CONFIG_ADDRESS) do not
@@ -72,9 +85,22 @@ int main(int argc, char** argv) {
   //     (brightness() only returns it when internalBrightness is true).
   // Canonical fixed-brightness capture: `--eeprom 00,01,14` -> every frame's
   // scale byte is exactly 0x14.
+#ifdef PSI_MESH
+  // The same three cells and the jumper, as this build stores them. It has no pot, so cell 1 must be 1.
+  if (ee1 != 1) { fprintf(stderr, "this build has no pot: --eeprom xx,01,xx only\n"); return 2; }
+  Preferences prefs;
+  prefs.begin("psi", false);
+  prefs.putUChar("alwaysOn", (uint8_t)ee0);
+  prefs.putUChar("extPot", (uint8_t)ee1);
+  prefs.putUChar("intBright", (uint8_t)ee2);
+  prefs.putBool("front", front);
+  prefs.end();
+#else
+  g_mock_pins[JUMP_FRONT_REAR] = front ? 1 : 0;
   EEPROM.mem[alwaysOnAddress] = (uint8_t)ee0;
   EEPROM.mem[externalPOTAddress] = (uint8_t)ee1;
   EEPROM.mem[internalBrightnessAddress] = (uint8_t)ee2;
+#endif
 
   g_out = fopen(outPath, "wb");
   if (!g_out) { perror(outPath); return 2; }
@@ -99,20 +125,22 @@ int main(int argc, char** argv) {
       char* atp = strchr(tok, '@');
       if (!atp) { fprintf(stderr, "bad script item %s\n", tok); return 2; }
       evs[nev].t = strtoul(tok, 0, 10);
-      snprintf(evs[nev].line, sizeof evs[nev].line, "%s\r", atp + 1);
+      snprintf(evs[nev].line, sizeof evs[nev].line, "%s", atp + 1);
       nev++;
     }
   } else {
     evs[0].t = atMs;
-    snprintf(evs[0].line, sizeof evs[0].line, "%s\r", cmd);
+    snprintf(evs[0].line, sizeof evs[0].line, "%s", cmd);
     nev = 1;
   }
-  for (int i = 0; i < nev; i++) if (evs[i].t == 0) Serial1.feed(evs[i].line);
+  for (int i = 0; i < nev; i++) if (evs[i].t == 0) feedLine(evs[i].line);
   for (uint32_t t = 1; t <= durMs; t++) {
     g_mock_millis = t;
-    for (int i = 0; i < nev; i++) if (evs[i].t == t) Serial1.feed(evs[i].line);
+    for (int i = 0; i < nev; i++) if (evs[i].t == t) feedLine(evs[i].line);
     loop();
+#ifndef PSI_MESH
     serialEventRun();  // the Arduino core calls this after every loop()
+#endif
   }
   fclose(g_out);
   fprintf(stderr, "%s: %u frames\n", outPath, g_frameCount);

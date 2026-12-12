@@ -6,12 +6,19 @@
 // The build without the contract layer (-DPSI_NO_CONTRACT) runs its own, short scenario file,
 // timeline_nocontract.inc.
 // Assertions read only what is observable on the wire and at the LEDs: the frames FastLED.show()
-// latched (time, master scale, pixels) and the bytes written to Serial1. They do not read contract
-// globals, so they hold across refactors of the layer under test.
+// latched (time, master scale, pixels) and the replies sent (wireLog(): the bytes written to Serial1).
+// They do not read contract globals, so they hold across refactors of the layer under test.
+//
+// With -DPSI_MESH (run.sh stage 11) it is the ESP32 build: settings in Preferences, lines through meshPush(), replies
+// from meshSend.
 #include "native_mocks/Arduino.h"
 // (native_mocks/FastLED.h is not included here: main.cpp names the S9 frame gate and then includes
 // <FastLED.h> itself. ContractPSI.h refuses to build if the mock was compiled without the gate.)
+#ifdef PSI_MESH
+#include "Preferences.h"       // mesh_mocks
+#else
 #include "native_mocks/EEPROM.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -59,10 +66,40 @@ static void hook(const CRGB* l, int n, uint8_t scale) {
   }
 #endif
 }
+// The replies sent so far, and the one reply to a Q with r=<route>: `body` is the text after ";S0!". On the wire the
+// reply is one line with its route in front. On the mesh it is a text to one WCB, logged here as "<WCB> <text>\n";
+// r=0 is the WCB that asked.
+#ifdef PSI_MESH
+static const uint8_t ASKER = 2;                        // the WCB every line comes from
+static std::string g_meshLog;
+static bool logMeshSend(uint8_t target, const char* text) {
+  g_meshLog += std::to_string(target) + " " + text + "\n";
+  return true;
+}
+static const char* wireLog() { return g_meshLog.c_str(); }
+static std::string wireReply(int route, const std::string& body) {
+  return std::to_string(route ? route : ASKER) + " ;S0!" + body + "\n";
+}
+#else
+static const char* wireLog() { return Serial1.txLog; }
+static std::string wireReply(int route, const std::string& body) {
+  return (route ? ";W" + std::to_string(route) + "," : std::string()) + ";S0!" + body + "\r";
+}
+#endif
 // Cold boot. ee: alwaysOn, pot-vs-internal, internal brightness (see golden_native.cpp for the gates).
 static void boot(uint8_t ee0 = 0x00, uint8_t ee1 = 0x01, uint8_t ee2 = 20, bool front = true, int pot = 512) {
-  g_avr_next = 1; g_mock_analog = pot; g_mock_pins[JUMP_FRONT_REAR] = front ? 1 : 0;
+  g_avr_next = 1; g_mock_analog = pot;
+#ifdef PSI_MESH
+  Preferences prefs;
+  prefs.begin("psi", false);
+  prefs.putUChar("alwaysOn", ee0); prefs.putUChar("extPot", ee1); prefs.putUChar("intBright", ee2);
+  prefs.putBool("front", front);
+  prefs.end();
+  meshSend = logMeshSend;
+#else
+  g_mock_pins[JUMP_FRONT_REAR] = front ? 1 : 0;
   EEPROM.mem[alwaysOnAddress] = ee0; EEPROM.mem[externalPOTAddress] = ee1; EEPROM.mem[internalBrightnessAddress] = ee2;
+#endif
   g_frame_hook = hook;
   setup();
 }
@@ -84,9 +121,17 @@ static void runTo(uint32_t t) {
 #ifdef PSI_ENABLE_I2C
       if (e.i2c) { Wire.feed(e.line.c_str()); receiveEvent((int)e.line.size()); continue; }
 #endif
+#ifdef PSI_MESH
+      // Several lines of one millisecond wait in the queue and run one a pass, here one a millisecond.
+      if (!meshPush(ASKER, e.line.c_str())) { printf("  FAIL: the mesh queue refused: %s\n", e.line.c_str()); g_fails++; }
+#else
       Serial1.feed(e.line.c_str()); Serial1.feed("\r");
+#endif
     }
-    loop(); serialEventRun();
+    loop();
+#ifndef PSI_MESH
+    serialEventRun();
+#endif
   }
 }
 // The frame on the panel at time t: the last one latched at or before t.
@@ -159,6 +204,9 @@ int main(int argc, char** argv) {
   if (argc != 2) { fprintf(stderr, "usage: %s --list | <scenario>\n", argv[0]); return 2; }
   for (const Scenario& s : all) if (!strcmp(s.name, argv[1])) {
     s.fn();
+#ifdef PSI_MESH
+    if (Serial1.txLen) { printf("  FAIL: this build has no Serial1, but wrote: %s\n", Serial1.txLog); g_fails++; }
+#endif
     printf("%s %s\n", g_fails ? "FAIL" : "ok  ", s.name);
     return g_fails ? 1 : 0;
   }

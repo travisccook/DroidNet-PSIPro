@@ -368,7 +368,12 @@ CRGB overlayColors[COLUMNS];
 
 // WDP device announce: tells the WCB on serialPort what this board is, every 25-30 s. Included
 // after serialPort and BEFORE ContractPSI.h, whose Q reply waits for an announce in flight. Additive.
+// (On the mesh, PSI_MESH, WCB_Client announces the board, and lines and replies go through mesh_lines.h instead.)
+#ifdef PSI_MESH
+#include "mesh/mesh_lines.h"
+#else
 #include "wdp/wdp_fork.h"
+#endif
 
 // Driveable-Animation Contract fork layer. Included HERE (after the global state
 // block above, and after functions.h prototyped the render primitives) so its
@@ -419,6 +424,11 @@ void setup() {
 #endif
 #endif
 
+#ifdef PSI_MESH
+  // Commands come over the mesh; the USB port is the console.
+  Serial.begin(115200);
+  serialPort=&Serial;                      // only DEBUG_PRINT uses it in this build
+#else
   // Setup the Serial for debug and command input
   // initialize suart used to communicate with the JEDI Display at 2400 or 9600 bauds
   // This is set in config.h
@@ -442,6 +452,7 @@ void setup() {
 
   // WDP device announce: seed and schedule the first line (0.5-3 s from now). Additive.
   wdpForkSetup();
+#endif
 
   // READ the default settings from the EEPROM
   byte value;
@@ -470,10 +481,7 @@ void setup() {
   value = PSI_SETTING_READ(internalBrightnessAddress);
   globalBrightnessValue = value;
   DEBUG_PRINT("Global LED Brightness set to :"); DEBUG_PRINT_LN(globalBrightnessValue);
-#ifdef PSI_MESH
-  // A plain FastLED.show() uses the stored scale, which was taken above before the settings were read.
-  FastLED.setBrightness(brightness());
-#endif
+  // No second setBrightness() here: a plain show() keeps the boot scale (10), as the golden frames record.
   
   DEBUG_PRINT_LN("Ready");
 }
@@ -529,9 +537,14 @@ void loop()
   // An owed contract Q reply, sent only when it cannot block (ContractPSI.h).
   contractReplyTick();
 
+#ifdef PSI_MESH
+  // One line from the mesh. Last, as the Pro Micro's core reads the serial port after every pass.
+  meshLinesTick();
+#else
   // WDP device announce, every pass and outside the 25 ms gate: writes only what fits in the
   // serial TX buffer, so it never blocks. No-op between lines.
   wdpForkTick();
+#endif
 
 }
 
@@ -1074,6 +1087,7 @@ void receiveEvent(int eventCode) {
 #endif  // PSI_ENABLE_I2C
 #endif
 
+#ifndef PSI_MESH   // on the mesh, psiRunLine() (mesh/mesh_lines.h) is the intake
 /*
    SerialEvent occurs whenever a new data comes in the
   hardware serial RX.  This routine is run between each
@@ -1106,6 +1120,7 @@ void serialEvent() {
   }
   sei();
 }
+#endif  // PSI_MESH
 
 
 ////////////////////////////////////////////////////////
