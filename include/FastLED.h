@@ -60,7 +60,8 @@
 // oracles (test/host/test_scale_oracle.cpp, test_hsv_oracle.cpp) include THIS file
 // on the host and hold these exact functions to the vendored FastLED 3.5.0 source.
 // Only the WS2812 controller (emitter, pin/timer access) is AVR-only and is guarded
-// out on the host — the AVR build is byte-for-byte unchanged by that guard.
+// out on the host — the AVR build is byte-for-byte unchanged by that guard. The ESP32
+// build's controller is in led_frame.h, over src/esp32/rmt_sink.h.
 
 // ---------------------------------------------------------------------------
 // lib8tion-compatible 8-bit math.
@@ -461,6 +462,12 @@ uint8_t CFastLED::sWire[(size_t)CFastLED::kMaxLeds * 3 + 1];
 // Single-TU firmware (src/main.cpp is the only compiled unit; the other headers are
 // #included into it), so defining the instance in the header is safe.
 static CFastLED FastLED;
-#endif  // defined(__AVR__)
+
+#elif defined(ARDUINO_ARCH_ESP32)  // the same surface and the same frame gate, sent by the RMT peripheral
+#include <Arduino.h>            // also supplies `byte` etc. to functions.h, as on the AVR
+#include "led_frame.h"
+#include "../src/esp32/rmt_sink.h"
+static LedController<RmtSink> FastLED;
+#endif  // defined(__AVR__) / ARDUINO_ARCH_ESP32
 
 #endif  // DROIDNET_FASTLED_H

@@ -18,6 +18,7 @@
 #       with the contract layer and without it
 #   1e. the ESP32 build's saved settings, role and brightness (PSI_MESH, the Preferences mock)
 #   1k. the mesh command path: the line queue, and main.cpp (PSI_MESH) behind the WCB_Client mock
+#   1m. the ESP32's LED frames: the wire bytes, the S9 gate, the low time between frames (a recording sink)
 #   2. psi_vm.h decode-walk test (every VM program: known ops, in-bounds arities, reaches OP_END)
 #   3. (retired: the firmware-layer guards are timeline scenarios now, stage 6c, on the real main.cpp)
 #   4. command-buffer width guard (the longest v1.3 scored line is 102 chars)
@@ -164,6 +165,15 @@ echo "[1k] commands from the mesh, replies to one WCB (PSI_MESH, WCB_Client mock
     -Wno-macro-redefined -DPSI_MESH -DPSI_SCORE_CAP=32 -I native_mocks -I mesh_mocks -I ../../include \
     '-DWDP_FW="abcdef0"' test_mesh_lines.cpp -o "$T/psi_mesh_lines"
 "$T/psi_mesh_lines"
+echo "[1m] the ESP32's LED frames: wire bytes, frame gate, low time between frames"
+# include/led_frame.h over a recording sink and a fake clock: every (value, scale) pair staged as scale8() has it, a held
+# frame not sent, at least 300 us of low between two frames across the clock's wrap, the bytes left alone while they are
+# on the wire. Twice: with the S9 gate, and without it, as a build without the contract layer has it.
+for gate in "" -DLED_TEST_NO_GATE; do
+  "$CXX_SAN" -std=c++17 -Wall -Wextra -O1 -fsanitize=address,undefined -fno-sanitize-recover=all $gate \
+      test_led_frame.cpp -o "$T/psi_led_frame"
+  "$T/psi_led_frame"
+done
 echo "[2/9] psi_vm.h decode-walk test"
 # Structural check of every VM program (test/host/test_psi_vm.cpp): ops are known,
 # arities consume in-bounds bytes, every program reaches OP_END within its array. Built
