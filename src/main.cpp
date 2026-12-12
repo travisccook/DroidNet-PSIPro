@@ -293,7 +293,7 @@
 #endif
 #include "preamble.h"
 #include <FastLED.h>
-#include <EEPROM.h>
+#include "psi_settings.h"   // EEPROM on the Pro Micro; Preferences, role and fixed brightness on PSI_MESH
 #include "matrices.h"
 #include "config.h"
 #if USE_I2C
@@ -400,8 +400,13 @@ static inline bool contractHoldsLevels()     { return false; }
 void setup() {
 
   // Setup LED defaults
+#ifdef PSI_MESH
+  psiSettingsBegin();                      // the saved settings and the role, before anything reads them
+#endif
   FastLED.addLeds<WS2812, LED_PIN, GRB>(leds, NUM_LEDS);
+#ifndef PSI_MESH
   pinMode(JUMP_FRONT_REAR, INPUT_PULLUP);
+#endif
 
   //Sets the default brightness, this reads from the POT and sets the value
   FastLED.setBrightness(brightness());
@@ -442,7 +447,7 @@ void setup() {
   byte value;
 
   // Set the Always on Behavior.
-  value = EEPROM.read(alwaysOnAddress);
+  value = PSI_SETTING_READ(alwaysOnAddress);
   if (value == 0) {
     alwaysOn = false;
     DEBUG_PRINT_LN("Panel Behaviour set to default, run sequence then default");
@@ -452,7 +457,7 @@ void setup() {
     DEBUG_PRINT_LN("Panel Behaviour set to always on.  Send new command to change sequence.");
   }
 
-  value = EEPROM.read(externalPOTAddress);
+  value = PSI_SETTING_READ(externalPOTAddress);
   if (value == 0) {
     internalBrightness = false;
     DEBUG_PRINT_LN("Using External POT for brightness control");
@@ -462,9 +467,13 @@ void setup() {
     DEBUG_PRINT_LN("Using Internal value for brightness control");
   }
 
-  value = EEPROM.read(internalBrightnessAddress);
+  value = PSI_SETTING_READ(internalBrightnessAddress);
   globalBrightnessValue = value;
   DEBUG_PRINT("Global LED Brightness set to :"); DEBUG_PRINT_LN(globalBrightnessValue);
+#ifdef PSI_MESH
+  // A plain FastLED.show() uses the stored scale, which was taken above before the settings were read.
+  FastLED.setBrightness(brightness());
+#endif
   
   DEBUG_PRINT_LN("Ready");
 }
@@ -1349,27 +1358,31 @@ void doPcommand(int address, int argument)
       // Set the always on Mode
       if (argument == 0) {
         alwaysOn = false;
-        EEPROM.write(alwaysOnAddress, 0);
+        PSI_SETTING_WRITE(alwaysOnAddress, 0);
         DEBUG_PRINT_LN("Disable always on mode ");
       }
       if (argument == 1) {
         alwaysOn = true;
-        EEPROM.write(alwaysOnAddress, 1);
+        PSI_SETTING_WRITE(alwaysOnAddress, 1);
         DEBUG_PRINT_LN("Enable always on mode ");
       }
       break;
     case 1:
+#ifdef PSI_MESH
+      // No pot on the ESP32: the brightness is always the saved internal value.
+      break;
+#endif
       // Use either the external POT or internal brightness value
       if (argument == 0){
         // Set the brightness using the POT
         internalBrightness = false;
-        EEPROM.write(externalPOTAddress, 0);
+        PSI_SETTING_WRITE(externalPOTAddress, 0);
         DEBUG_PRINT_LN("Use External POT ");
       }
       if (argument == 1){
         // Set the brightness using the internal value.
         internalBrightness = true;
-        EEPROM.write(externalPOTAddress, 1);
+        PSI_SETTING_WRITE(externalPOTAddress, 1);
         DEBUG_PRINT_LN("Use internal Brightness setting ");
       }
       break;
@@ -1388,7 +1401,7 @@ void doPcommand(int address, int argument)
       
       if (argument > 200) globalBrightnessValue = 200;
       else globalBrightnessValue = argument;
-      EEPROM.write(internalBrightnessAddress, globalBrightnessValue);
+      PSI_SETTING_WRITE(internalBrightnessAddress, globalBrightnessValue);
       
       DEBUG_PRINT("Setting brightness to: ");
       DEBUG_PRINT_LN(globalBrightnessValue);
@@ -1436,7 +1449,9 @@ uint8_t brightness() {
 // Early HW Control boards did not have a resistor across the POT.
 // WARNING - DO NOT PUT DEBUG OUTPUT IN THIS FUNCTION, YOU WILL CRASH THE BOARDS!
 uint8_t averagePOT() {
-  
+#ifdef PSI_MESH
+  return globalPOTaverage;   // no pot pin: never changes, so the debounce above sees no movement
+#endif
   // Calculate the Rolling Sum
   POTSum -= POTReadings[POTIndex];
   POTReadings[POTIndex] = map(analogRead(POT_BRIGHT_PIN), 0, 1024, 0, 200);

@@ -191,7 +191,10 @@ CRGB rearSecondaryOffColor = CRGB::Black;     // Off Black
 
 // DroidNet: the front/rear jumper, read straight from the port on the Pro Micro (Arduino pin 14 is
 // PB3). digitalRead() costs 212 B of flash here for this one pin; the read is otherwise the same.
-#if defined(__AVR_ATmega32U4__) && (JUMP_FRONT_REAR == 14)
+#if defined(PSI_MESH)
+  // The ESP32 build has no jumper: the role is a saved setting (psi_settings.h).
+  #define psiJumperOpen() psiRoleFront()
+#elif defined(__AVR_ATmega32U4__) && (JUMP_FRONT_REAR == 14)
   #define psiJumperOpen() ((PINB & _BV(PB3)) != 0)
 #else
   #define psiJumperOpen() (digitalRead(JUMP_FRONT_REAR) != 0)
@@ -301,7 +304,11 @@ byte I2CAdress = 22;
 #define UNUSED(a) (void)(a);
 #define FALL_THROUGH() __attribute__((fallthrough));
 
+#ifdef PSI_MESH
+#define LED_PIN 5      // the ESP32 build's LED data pin
+#else
 #define LED_PIN 4
+#endif
 #define NUM_LEDS 48
 #define LEDS_PER_COLUMN 6
 #define COLUMNS 10

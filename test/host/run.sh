@@ -16,6 +16,7 @@
 #   1c. wdp_fork.h: this fork's real WDP identity builds its line, front and rear, for each build
 #   1d. the WDP announce in the firmware: main.cpp + mocks (TX room, the Q reply, the jumper, the seed),
 #       with the contract layer and without it
+#   1e. the ESP32 build's saved settings, role and brightness (PSI_MESH, the Preferences mock)
 #   2. psi_vm.h decode-walk test (every VM program: known ops, in-bounds arities, reaches OP_END)
 #   3. (retired: the firmware-layer guards are timeline scenarios now, stage 6c, on the real main.cpp)
 #   4. command-buffer width guard (the longest v1.3 scored line is 102 chars)
@@ -142,6 +143,13 @@ echo "[1d/9] WDP announce in the firmware (main.cpp + mocks)"
     -Wno-macro-redefined -DPSI_NO_STRIP_LOOKS -DPSI_ENABLE_I2C -DPSI_NO_CONTRACT -I native_mocks -I ../../include \
     '-DWDP_FW="abcdef0-dirty"' test_wdp_firmware.cpp -o "$T/psi_wdp_firmware_i2c"
 "$T/psi_wdp_firmware_i2c"
+echo "[1e/9] ESP32 saved settings, role and brightness (PSI_MESH, Preferences mock)"
+# src/main.cpp verbatim with -DPSI_MESH against mesh_mocks/Preferences.h: the blank-chip defaults, the clamp, the role
+# across a restart, no write of a value already stored, brightness 20 on every frame, "1P0" refused, "2P250" kept.
+"$CXX_SAN" -std=gnu++17 -O1 -fsigned-char -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -Wno-macro-redefined -DPSI_NO_STRIP_LOOKS -DPSI_MESH -I native_mocks -I mesh_mocks -I ../../include \
+    '-DWDP_FW="abcdef0"' test_psi_settings.cpp -o "$T/psi_settings"
+"$T/psi_settings"
 echo "[2/9] psi_vm.h decode-walk test"
 # Structural check of every VM program (test/host/test_psi_vm.cpp): ops are known,
 # arities consume in-bounds bytes, every program reaches OP_END within its array. Built
