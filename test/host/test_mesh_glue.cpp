@@ -353,10 +353,18 @@ static void test_trial() {
   passes(1);
   CHECK(g_ota.calls == "rollback " && ESP.restarts == 1);
 
-  // With no password there is no mesh to hear: kept at once.
+  // No password and no number: an update only comes over the mesh, so the last image had both, and this one cannot read
+  // them. It must not confirm itself.
   boot(ESP_OTA_IMG_PENDING_VERIFY, false);
+  CHECK(g_wcb == nullptr && boardOnTrial());
+  passes(29999);
+  CHECK(g_ota.calls.empty() && boardOnTrial() && ESP.restarts == 0);
   passes(1);
-  CHECK(g_wcb == nullptr && g_ota.calls == "valid " && !boardOnTrial());
+  CHECK(g_ota.calls == "rollback ");
+  // Not on trial, a board with nothing set up stays as it is.
+  boot(ESP_OTA_IMG_UNDEFINED, false);
+  passes(31000);
+  CHECK(g_wcb == nullptr && !boardOnTrial() && g_ota.calls.empty() && ESP.restarts == 0);
 
   // A radio that does not start, with a password and a number: that is what the trial is for.
   WCB_Client::nextBeginOk = false;
@@ -395,9 +403,11 @@ static void test_rollback_image() {
     passes(1);
     CHECK(g_ota.calls == "rollback ");
   }
-  boot(ESP_OTA_IMG_UNDEFINED);
-  passes(31000);
-  CHECK(g_wcb == nullptr && g_ota.calls.empty() && ESP.restarts == 0);
+  for (bool configured : {true, false}) {
+    boot(ESP_OTA_IMG_UNDEFINED, configured);
+    passes(31000);
+    CHECK(g_wcb == nullptr && g_ota.calls.empty() && ESP.restarts == 0);
+  }
 }
 
 #ifdef PSI_ROLLBACK_TEST

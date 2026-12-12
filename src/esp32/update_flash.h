@@ -3,7 +3,8 @@
 //
 // The bootloader starts a new image once. If that image restarts, crashes or loses power before it is confirmed, the
 // next start is the previous image again. It is confirmed when the board has heard another node of the mesh, so that
-// the next update can reach it too; with no mesh set up there is nothing to hear, and it is confirmed at once.
+// the next update can reach it too. That holds with no password or number as well: an update only comes over the mesh,
+// so the previous image had both, and a new one without them cannot read its settings.
 // An image flashed over USB has no such state and is never on trial.
 //
 // Included by mesh_glue.h. Part of the DroidNet PSI Pro fork. Copyright (c) 2026 Travis Cook. SPDX-License-Identifier: MIT
@@ -45,12 +46,12 @@ static maint::ValidityGate g_trial;
 static bool g_onTrial = false;
 static bool boardOnTrial() { return g_onTrial; }
 
-// In setup(). `meshRequired`: a password and a number are set.
-inline void trialBegin(bool meshRequired) {
+// In setup().
+inline void trialBegin() {
   const esp_partition_t* slot = esp_ota_get_running_partition();
   esp_ota_img_states_t state = ESP_OTA_IMG_UNDEFINED;
   g_onTrial = slot && esp_ota_get_state_partition(slot, &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY;
-  g_trial.begin(g_onTrial, meshRequired, false, millis());
+  g_trial.begin(g_onTrial, true, false, millis());      // the mesh is required, always
   if (g_onTrial) Serial.println("update: new firmware, on trial until another mesh node is heard (30 s)");
 }
 

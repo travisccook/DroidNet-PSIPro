@@ -57,7 +57,7 @@ esac
 
 linked="$("$nm" -C --defined-only "$elf")"
 for f in 'WCB_Client::begin()' 'WCB_Client::update()' 'WCB_Client::onRawPacket(' 'meshLinesTick()' 'psiConsoleChar(char)' \
-         'UpdateReceiver::tick(' 'esp_ota_write' 'esp_ota_set_boot_partition' 'trialBegin(bool)' 'trialTick(bool)'; do
+         'UpdateReceiver::tick(' 'esp_ota_write' 'esp_ota_set_boot_partition' 'trialBegin()' 'trialTick(bool)'; do
   grep -qF " $f" <<<"$linked" || { echo "FAIL: firmware.elf has no $f: nothing calls it"; bad=1; }
 done
 grep -qE ' T verifyRollbackLater$' <<<"$linked" \

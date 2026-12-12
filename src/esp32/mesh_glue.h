@@ -64,16 +64,14 @@ inline void meshBegin(nodecfg::NodeConfig& c) {
   const esp_partition_t* slot = esp_ota_get_running_partition();
   const PsiHooks hooks = {nodeStoreSave, boardRestart, boardOnTrial, WDP_FW, slot ? slot->label : "?"};
   psiNodeInit(c, hooks);
-  const char* blocker = psiMeshBlocker(c);
   g_meshHeard = false;
+  trialBegin();
 #ifdef PSI_ROLLBACK_TEST
   // Bench only, [env:PSIPro-qtpys3-rollbacktest]: never on the mesh, so after an update it has to go back by itself.
-  trialBegin(true);
   Serial.println("mesh: ROLLBACK TEST IMAGE, never started");
   return;
 #endif
-  trialBegin(!blocker);
-  if (blocker) {
+  if (const char* blocker = psiMeshBlocker(c)) {
     Serial.printf("mesh: off, it needs %s\n", blocker);
     return;
   }
