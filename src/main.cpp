@@ -503,6 +503,11 @@ void setup() {
 // Main loop
 void loop()
 {
+#if defined(PSI_MESH) && defined(ARDUINO_ARCH_ESP32)
+  meshTick();                              // the mesh library's own work, new firmware, and the USB console
+  if (meshUpdating()) return;              // the panel is dark, and the lines in the queue wait
+#endif
+
   // Get current time.
   unsigned long currentMillis = millis();
   uint8_t delta;
@@ -551,9 +556,6 @@ void loop()
   contractReplyTick();
 
 #ifdef PSI_MESH
-#ifdef ARDUINO_ARCH_ESP32
-  meshTick();                              // the mesh library's own work, and the USB console
-#endif
   // One line from the mesh. Last, as the Pro Micro's core reads the serial port after every pass.
   meshLinesTick();
 #else

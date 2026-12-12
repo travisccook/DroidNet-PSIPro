@@ -7,7 +7,7 @@
 // - A line is cut at the first NUL, '\r' or '\n', and at LEN-1 bytes (the extra bytes are dropped,
 //   never wrapped into a second command), matching main.cpp's serial intake policy.
 // - Every index/slot access is between Lock::lock() and Lock::unlock(). NoLock is for the host;
-//   the ESP32 build supplies a spinlock (src/mesh/mesh_lines.h).
+//   the ESP32 build supplies a spinlock (src/mesh/mesh_lock.h).
 #pragma once
 #include <stdint.h>
 #include <string.h>

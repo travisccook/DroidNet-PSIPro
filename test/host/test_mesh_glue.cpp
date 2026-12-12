@@ -1,17 +1,19 @@
-// Host check of the board on the mesh (src/esp32/mesh_glue.h): the firmware (src/main.cpp verbatim, -DPSI_MESH) behind
-// the WCB_Client mock and stand-ins for the chip (mesh_mocks). It shows the calls the adapter makes, not a radio.
+// Host check of the board on the mesh (src/esp32/mesh_glue.h, update_flash.h): the whole firmware as the chip runs it
+// (src/main.cpp verbatim, -DPSI_MESH, ARDUINO_ARCH_ESP32) behind the WCB_Client mock and stand-ins for the chip
+// (mesh_mocks). It shows the calls the adapters make and when, not a radio and not a flash.
+// With -DPSI_ROLLBACK_TEST: the bench image that must go back to the last one by itself.
 // Part of the DroidNet PSI Pro fork. Copyright (c) 2026 Travis Cook. SPDX-License-Identifier: MIT
+#define ARDUINO_ARCH_ESP32 1
 #include "native_mocks/Arduino.h"
 #include "Preferences.h"       // mesh_mocks
 #include <stdio.h>
 #include <string.h>
 #include <string>
 
-struct FakeChip { int restarts = 0; void restart() { restarts++; } };
+struct FakeChip { int restarts = 0; uint32_t atMs = 0; void restart() { restarts++; atMs = g_mock_millis; } };
 static FakeChip ESP;
 
 #include "../../src/main.cpp"  // the firmware, verbatim
-#include "../../src/esp32/mesh_glue.h"
 
 static int g_fail = 0, g_total = 0;
 #define CHECK(cond) do { g_total++; if(!(cond)){ g_fail++; \
@@ -33,14 +35,12 @@ static void test_mesh() {
   CHECK(Serial.txTimeoutMs == 0);                       // output nobody reads is dropped, not waited for
 
   // Out of the box: no radio, it says what is missing, and the console works.
-  static nodecfg::NodeConfig cfg;
-  nodeStoreLoad(cfg);
-  meshBegin(cfg);
+  nodecfg::NodeConfig& cfg = nodeConfig;
   CHECK(has(said(), "mesh: off, it needs a password"));
   CHECK(g_wcb == nullptr && meshSend == nullptr && !meshHeardPeer());
   CHECK(has(typed("mesh pw test-only\r\n"), "OK saved"));
   CHECK(Serial.txTimeoutSeen > 0 && Serial.txTimeoutMs == 0);
-  typed("mesh id 5\n"); typed("mesh oct 1A 2B\n"); typed("mesh q 4\n"); typed("mesh ch 6\n"); typed("mesh crc off\n");
+  typed("mesh id 5\n"); typed("mesh oct 1A 2B\n"); typed("mesh q 6\n"); typed("mesh ch 6\n"); typed("mesh crc off\n");
   CHECK(has(typed("mesh\n"), "slot=app1") && g_wcb == nullptr);
   CHECK(typed("mesh restart\n") == "restarting\n" && ESP.restarts == 1 && Serial.flushes == 1);
 
@@ -59,9 +59,10 @@ static void test_mesh() {
   meshBegin(cfg);
   CHECK(g_wcb && g_wcb->started && meshSend);
   if (!g_wcb) return;
-  CHECK(g_wcb->oct2 == 0x1A && g_wcb->oct3 == 0x2B && g_wcb->quantity == 4 && g_wcb->deviceId == 5);
+  CHECK(g_wcb->oct2 == 0x1A && g_wcb->oct3 == 0x2B && g_wcb->quantity == 6 && g_wcb->deviceId == 5);
   CHECK(g_wcb->password == "test-only" && g_wcb->channel == 6 && !g_wcb->checksum);
   CHECK(g_wcb->type == "PSIFront" && g_wcb->fw == "abcdef0" && g_wcb->hwRev == "qtpys3");
+  CHECK(g_wcb->rawCb != nullptr);
   CHECK(g_wcb->caps == "droidnet.contract contract.1.4 psi.front");
   CHECK(has(typed("mesh\n"), "mesh: up"));
 
@@ -82,20 +83,337 @@ static void test_mesh() {
   CHECK(g_wcb->channelMoveCb(3) == false && cfg.channel == 9);
   g_prefs_full = false;
 
-  // Another node: not this board's own number, 20 counts, and once heard stays heard.
+  // Modem sleep stays off, also when the core sets the radio up only after begin() has returned.
+  CHECK(g_wifi_ps == WIFI_PS_NONE);
+  mockStationStarted();
+  CHECK(g_wifi_ps == WIFI_PS_NONE);
+
+  // Another node: not this board's own number, and not one the library keeps no watch on (20, the controller, is one
+  // as long as the special peer is off). Once heard stays heard.
   CHECK(!meshHeardPeer());
-  g_wcb->online[5 - 1] = true;
+  g_wcb->heartbeat(5);
   CHECK(!meshHeardPeer());
-  typed("mesh id 7\n");                                 // saved for the next start: this one still runs as 5
+  typed("mesh id 4\n");                                 // saved for the next start: this one still runs as 5
   CHECK(!meshHeardPeer());
-  g_wcb->online[20 - 1] = true;
+  g_wcb->heartbeat(20); g_wcb->heartbeat(9);
+  CHECK(!meshHeardPeer());
+  g_wcb->learned[9 - 1] = true;
+  g_wcb->heartbeat(9);
   CHECK(meshHeardPeer());
-  g_wcb->online[20 - 1] = false;
+  g_wcb->online[9 - 1] = false;
   CHECK(meshHeardPeer());
+
+  // One typed line a pass, however much is waiting, and no more bytes than had come when the pass began.
+  said();
+  Serial.rxHead = Serial.rxTail = 0;
+  Serial.feed("mesh what\nmesh what\n");
+  meshTick();
+  const std::string one = said();
+  CHECK(one == "ERROR mesh [show|pw|oct|ch|q|crc|id|name|off|restart]\n");
+  meshTick();
+  CHECK(said() == one);
+  meshTick();
+  CHECK(said().empty());
 }
 
+// ---- updates and the trial ------------------------------------------------------------------------------------------
+static uint8_t g_panel = 0;                             // the brightest channel on the LEDs now
+static unsigned g_frames = 0;
+static void onFrame(const CRGB* l, int n, uint8_t scale) {
+  g_frames++;
+  g_panel = 0;
+  for (int i = 0; i < n * 3; i++) {
+    const uint8_t v = (uint8_t)((((const uint8_t*)l)[i] * (scale + 1)) >> 8);
+    if (v > g_panel) g_panel = v;
+  }
+}
+static void passes(int n) { while (n-- > 0) { g_mock_millis++; loop(); } }
+
+// A start of the board: its settings are saved, the bootloader's state for the running image is `state`.
+static void boot(esp_ota_img_states_t state, bool configured = true) {
+  g_ota = OtaFake();
+  g_ota.state = state;
+  delete g_wcb;
+  g_wcb = nullptr;
+  meshSend = nullptr;
+  ESP = FakeChip();
+  g_wrong_place = false;
+  nodecfg::setDefaults(nodeConfig, configured ? 5 : 0, "PSIFront");
+  if (configured) strcpy(nodeConfig.password, "test-only");
+  said();
+  meshBegin(nodeConfig);
+}
+
+static OtaCtrl ctrl(uint8_t type, uint32_t size = 0) {
+  OtaCtrl c;
+  memset(&c, 0, sizeof c);
+  strcpy(c.pw, "test-only");
+  c.type = type; c.target = 5; c.source = 2; c.chip = 1; c.session = 300; c.imageSize = size;
+  return c;
+}
+template <class P> static void fromRelay(const P& p) {
+  static const uint8_t mac[6] = {2, 0, 0, 0, 0, 2};
+  const unsigned taken = g_lock_taken;
+  const std::string calls = g_ota.calls;
+  const int printed = Serial.txLen;
+  const size_t answers = g_wcb->sentRaw.size();
+  g_wcb->deliverRaw(mac, (const uint8_t*)&p, (int)sizeof p);
+  CHECK(g_lock_taken == taken + 1 && g_lock_held == 0); // into the queue, under the lock, and nothing else
+  CHECK(g_ota.calls == calls && Serial.txLen == printed && g_wcb->sentRaw.size() == answers);
+}
+// The last answer, when it went to the relay: its status. Else -1.
+static int status() {
+  if (!g_wcb || g_wcb->sentRaw.empty() || g_wcb->sentRaw.back().target != 2) return -1;
+  const std::vector<uint8_t>& d = g_wcb->sentRaw.back().data;
+  if (d.size() != sizeof(OtaCtrl)) return -1;
+  OtaCtrl a;
+  memcpy(&a, d.data(), sizeof a);
+  return a.type == 22 && a.session == 300 && a.source == 5 && a.target == 2 ? a.status : -1;
+}
+static std::vector<uint8_t> image() {
+  std::vector<uint8_t> b(3000, 0xE9);
+  memcpy(&b[1000], "DROIDNET-IMAGE:PSI:qtpys3", 25);
+  return b;
+}
+static void sendImage(const std::vector<uint8_t>& b) {
+  for (uint32_t at = 0; at < b.size(); at += 192) {
+    OtaData d;
+    memset(&d, 0, sizeof d);
+    strcpy(d.pw, "test-only");
+    d.type = 21; d.target = 5; d.source = 2; d.session = 300; d.offset = at;
+    d.len = (uint16_t)(b.size() - at < 192 ? b.size() - at : 192);
+    memcpy(d.data, &b[at], d.len);
+    fromRelay(d);
+    passes(1);
+    CHECK(status() == 0);
+  }
+}
+
+static void test_update() {
+  boot(ESP_OTA_IMG_UNDEFINED);
+  g_frame_hook = onFrame;
+  const std::vector<uint8_t> b = image();
+  g_wcb->deliver(2, "0T16");                            // white, all on
+  passes(200);
+  CHECK(g_panel > 0);
+
+  // It starts: one black frame, then nothing is drawn, read or run. The mesh goes on.
+  said();
+  g_frames = 0;
+  fromRelay(ctrl(20, 3000));
+  g_wcb->deliver(2, "0T18");
+  Serial.rxHead = Serial.rxTail = 0;
+  Serial.feed("mesh what\n");
+  const unsigned updates = g_wcb->updates;
+  passes(1);
+  CHECK(status() == 0 && g_frames == 1 && g_panel == 0);
+  passes(199);
+  CHECK(g_frames == 1 && g_wcb->updates == updates + 200 && lastPSIeventCode == 16);
+  CHECK(said() == "update: started\n" && Serial.available() == 10);
+  CHECK(g_ota.calls == "begin " && !g_ota.wholeErase);  // not the whole slot at once: that takes seconds
+
+  // Stopped by the relay: the panel comes back, then what waited runs.
+  fromRelay(ctrl(24));
+  passes(1);
+  CHECK(status() == 0 && g_frames >= 2 && g_panel > 0 && g_ota.calls == "begin abort ");
+  passes(50);
+  CHECK(lastPSIeventCode == 18 && has(said(), "ERROR mesh [show"));
+
+  // A contract look goes dark and comes back.
+  g_wcb->deliver(2, "!PFA:i=solid,c=00ff00");
+  passes(1000);
+  CHECK(g_panel > 0);
+  fromRelay(ctrl(20, 3000));
+  passes(5);
+  CHECK(g_panel == 0);
+  fromRelay(ctrl(24));
+  passes(1000);
+  CHECK(g_panel > 0);
+  g_wcb->deliver(2, "!PFM:v=idle");
+  passes(1000);
+
+  // So does a mode that has ended and draws nothing any more: the lightsaber battle, with "always on".
+  g_wcb->deliver(2, "0P1");
+  g_wcb->deliver(2, "0T19");
+  passes(120000);
+  const uint8_t last = g_panel;
+  g_frames = 0;
+  passes(1000);
+  CHECK(last > 0 && g_frames == 0);
+  fromRelay(ctrl(20, 3000));
+  passes(5);
+  CHECK(g_panel == 0);
+  fromRelay(ctrl(24));
+  passes(1000);
+  CHECK(g_panel == last);
+  g_wcb->deliver(2, "0P0");
+  g_wcb->deliver(2, "0T16");
+  passes(100);
+
+  // Silence: 30 s later it is over, by itself.
+  fromRelay(ctrl(20, 3000));
+  passes(2);
+  g_mock_millis += 29990;
+  passes(1);
+  CHECK(meshUpdating());
+  passes(20);
+  CHECK(!meshUpdating() && g_panel > 0);
+
+  // While a show is armed there is no update; after it there is.
+  g_ota.calls.clear();
+  g_wcb->deliver(2, "!PFM:v=show");
+  passes(5);
+  CHECK(contractShowArmed());
+  fromRelay(ctrl(20, 3000));
+  passes(1);
+  CHECK(status() == 1 && g_ota.calls.empty() && !meshUpdating());
+  g_wcb->deliver(2, "!PFM:v=idle");
+  passes(5);
+
+  // An image the chip's own check refuses, and a boot slot that cannot be switched: no restart.
+  for (int k = 0; k < 2; k++) {
+    g_ota.calls.clear();
+    (k ? g_ota.setBoot : g_ota.end) = ESP_FAIL;
+    fromRelay(ctrl(20, 3000));
+    passes(1);
+    sendImage(b);
+    fromRelay(ctrl(23));
+    passes(1);
+    CHECK(status() == 1 && g_ota.calls == (k ? "begin write end boot " : "begin write end "));
+    CHECK(g_ota.boot == &g_running_slot && ESP.restarts == 0 && !meshUpdating());
+    g_ota.setBoot = g_ota.end = ESP_OK;
+  }
+  // A flash that does not take a piece, or does not begin.
+  g_ota.calls.clear();
+  g_ota.write = ESP_FAIL;
+  fromRelay(ctrl(20, 3000));
+  passes(1);
+  {
+    OtaData d;
+    memset(&d, 0, sizeof d);
+    strcpy(d.pw, "test-only");
+    d.type = 21; d.target = 5; d.source = 2; d.session = 300; d.len = 192;
+    fromRelay(d);
+  }
+  passes(1);
+  CHECK(status() == 1 && g_ota.calls == "begin write abort " && !meshUpdating());
+  g_ota.write = ESP_OK;
+  g_ota.begin = ESP_FAIL;
+  fromRelay(ctrl(20, 3000));
+  passes(1);
+  CHECK(status() == 1 && !meshUpdating() && !g_ota.open);
+  g_ota.begin = ESP_OK;
+
+  // The whole of it: into the spare slot, checked, switched, answered, and 300 ms for the answer to go out.
+  g_ota.calls.clear();
+  fromRelay(ctrl(20, 3000));
+  passes(1);
+  sendImage(b);
+  CHECK(g_ota.boot == &g_running_slot);
+  fromRelay(ctrl(23));
+  const uint32_t before = g_mock_millis;
+  passes(1);
+  CHECK(status() == 0 && g_ota.calls == "begin write end boot " && g_ota.flash == b && g_ota.boot == &g_spare_slot);
+  CHECK(ESP.restarts == 1 && ESP.atMs >= before + 300);
+
+  CHECK(!g_ota.badHandle && !g_wrong_place);
+  g_frame_hook = nullptr;
+}
+
+static void test_trial() {
+  // A new image: on trial until another node is heard, and until then no restart and no update.
+  boot(ESP_OTA_IMG_PENDING_VERIFY);
+  CHECK(boardOnTrial() && has(said(), "on trial"));
+  passes(10);
+  CHECK(g_ota.calls.empty());
+  g_wcb->deliver(2, "#PSR");
+  passes(2);
+  CHECK(ESP.restarts == 0 && g_wcb->sent.size() == 1 && has(g_wcb->sent[0].text, "on trial"));
+  CHECK(has(typed("mesh restart\n"), "on trial") && ESP.restarts == 0);
+  fromRelay(ctrl(20, 3000));
+  passes(1);
+  CHECK(status() == 1 && g_ota.calls.empty() && boardOnTrial());
+  g_wcb->heartbeat(5);                                  // its own number
+  passes(1);
+  CHECK(boardOnTrial());
+  g_wcb->heartbeat(3);
+  passes(1);
+  CHECK(!boardOnTrial() && g_ota.calls == "valid ");
+  passes(40000);
+  CHECK(g_ota.calls == "valid " && ESP.restarts == 0);
+  fromRelay(ctrl(20, 3000));
+  passes(1);
+  CHECK(status() == 0);
+
+  // Nobody heard for 30 s: back to the last image. The call does not return when it works; if it does, a restart does
+  // the same, as the bootloader drops an image that was not confirmed.
+  boot(ESP_OTA_IMG_PENDING_VERIFY);
+  passes(29999);
+  CHECK(g_ota.calls.empty() && boardOnTrial());
+  passes(1);
+  CHECK(g_ota.calls == "rollback " && ESP.restarts == 1);
+
+  // With no password there is no mesh to hear: kept at once.
+  boot(ESP_OTA_IMG_PENDING_VERIFY, false);
+  passes(1);
+  CHECK(g_wcb == nullptr && g_ota.calls == "valid " && !boardOnTrial());
+
+  // A radio that does not start, with a password and a number: that is what the trial is for.
+  WCB_Client::nextBeginOk = false;
+  boot(ESP_OTA_IMG_PENDING_VERIFY);
+  WCB_Client::nextBeginOk = true;
+  passes(30000);
+  CHECK(g_ota.calls == "rollback ");
+
+  // Confirming did not reach the flash: the next start would go back, so it is still on trial.
+  boot(ESP_OTA_IMG_PENDING_VERIFY);
+  g_ota.valid = ESP_FAIL;
+  g_wcb->heartbeat(3);
+  passes(40000);
+  CHECK(g_ota.calls == "valid " && boardOnTrial());
+
+  // Not a new image: flashed over USB, confirmed before, or no state at all.
+  for (int k = 0; k < 3; k++) {
+    boot(k ? ESP_OTA_IMG_VALID : ESP_OTA_IMG_UNDEFINED);
+    if (k == 2) { g_ota.state = ESP_OTA_IMG_PENDING_VERIFY; g_ota.getState = ESP_FAIL; meshBegin(nodeConfig); }
+    CHECK(!boardOnTrial());
+    passes(31000);
+    CHECK(g_ota.calls.empty() && ESP.restarts == 0);
+  }
+  CHECK(verifyRollbackLater());                         // else the core confirms every image before setup()
+}
+
+// With PSI_ROLLBACK_TEST. It never joins, and goes back, also with nothing set up. Flashed over USB it just runs.
+static void test_rollback_image() {
+  g_prefs_reset();
+  setup();
+  for (bool configured : {true, false}) {
+    boot(ESP_OTA_IMG_PENDING_VERIFY, configured);
+    CHECK(g_wcb == nullptr && has(said(), "ROLLBACK TEST"));
+    passes(29999);
+    CHECK(g_ota.calls.empty() && boardOnTrial());
+    passes(1);
+    CHECK(g_ota.calls == "rollback ");
+  }
+  boot(ESP_OTA_IMG_UNDEFINED);
+  passes(31000);
+  CHECK(g_wcb == nullptr && g_ota.calls.empty() && ESP.restarts == 0);
+}
+
+#ifdef PSI_ROLLBACK_TEST
+static const bool ROLLBACK_IMAGE = true;
+#else
+static const bool ROLLBACK_IMAGE = false;
+#endif
+
 int main() {
-  test_mesh();
+  if (ROLLBACK_IMAGE) {
+    test_rollback_image();
+  } else {
+    test_mesh();
+    test_update();
+    test_trial();
+  }
   printf("%s  %d/%d checks passed\n", g_fail ? "FAILURES" : "OK", g_total - g_fail, g_total);
   return g_fail ? 1 : 0;
 }

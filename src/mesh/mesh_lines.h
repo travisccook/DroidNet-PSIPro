@@ -6,23 +6,13 @@
 //        parseContract() or parseCommand(), as every build does.
 //   out: psiReply() sends a text to one WCB through meshSend, or prints it when the USB console (sender 0) asked.
 //
-// No ESP32 includes and no WCB_Client here, so the host tests run this file as it is. The spinlock below is the one
-// exception: the push and the pop may be on two cores.
+// No ESP32 includes and no WCB_Client here, so the host tests run this file as it is. The spinlock is the one exception
+// (mesh_lock.h): the push and the pop may be on two cores.
 // Included by src/main.cpp before contract/ContractPSI.h, whose Q reply goes through psiReply().
 // Part of the DroidNet PSI Pro fork. Copyright (c) 2026 Travis Cook. SPDX-License-Identifier: MIT
 #pragma once
 #include "line_queue.h"
-
-#if defined(ARDUINO_ARCH_ESP32)
-#include <freertos/FreeRTOS.h>
-struct MeshLock {
-  portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
-  void lock()   { portENTER_CRITICAL(&mux); }
-  void unlock() { portEXIT_CRITICAL(&mux); }
-};
-#else
-typedef NoLock MeshLock;
-#endif
+#include "mesh_lock.h"
 
 // A whole show sent in one burst fits: M:v=show, 32 sections, V, Q and C.
 static const uint8_t MESH_QUEUE_LINES = 48;
