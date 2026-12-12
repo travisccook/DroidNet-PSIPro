@@ -2,7 +2,9 @@
 // Golden-frame harness support — test instrument, not production code.
 // NOTE: defines NOTHING that src/main.cpp defines (ODR audit: keep it that way).
 #pragma once
+#include <stdarg.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
@@ -21,6 +23,8 @@ inline uint32_t g_mock_millis = 0;
 inline unsigned long millis() { return g_mock_millis; }
 inline unsigned long micros() { return g_mock_millis * 1000UL; }
 inline void delay(unsigned long ms) { g_mock_millis += (uint32_t)ms; }
+inline uint32_t g_mock_waited_us = 0;                    // every delayMicroseconds() so far
+inline void delayMicroseconds(uint32_t us) { g_mock_waited_us += us; }
 
 // ---- exact avr-libc random(): Park–Miller minimal standard.
 // Constants verified against the shipped firmware.elf disassembly
@@ -86,7 +90,19 @@ class Stream {
   int available() { return rxTail - rxHead; }
   int read() { return (rxHead < rxTail) ? rx[rxHead++] : -1; }
   void feed(const char* s) { while (*s && rxTail < (int)sizeof rx) rx[rxTail++] = (uint8_t)*s++; }
-  void print(const char* s) { while (*s && txLen < (int)sizeof txLog - 1) { txLog[txLen++] = *s++; } txLog[txLen] = 0; }
+  // The ESP32 USB port's, for the PSI_MESH builds. txTimeoutSeen is the timeout the last print() ran under: with 0 the
+  // real port keeps 64 bytes and drops the rest, so a long answer needs a wait.
+  uint32_t txTimeoutMs = 250, txTimeoutSeen = 0;
+  int flushes = 0;
+  void setTxTimeoutMs(uint32_t ms) { txTimeoutMs = ms; }
+  void flush() { flushes++; }
+  void printf(const char* fmt, ...) {
+    char b[256];
+    va_list ap;
+    va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
+    print(b);
+  }
+  void print(const char* s) { txTimeoutSeen = txTimeoutMs; while (*s && txLen < (int)sizeof txLog - 1) { txLog[txLen++] = *s++; } txLog[txLen] = 0; }
   void print(char c) { if (txLen < (int)sizeof txLog - 1) { txLog[txLen++] = c; txLog[txLen] = 0; } }
   void println(const char* s) { print(s); print('\n'); }
   void println() { print('\n'); }

@@ -55,7 +55,8 @@ class WCB_Client {
   WCBStatusCallback statusCb;
   WCBChannelMoveCallback channelMoveCb = nullptr;
   WCBRawPacketCallback rawCb = nullptr;
-  bool beginOk = true, started = false, checksum = true;
+  static inline bool nextBeginOk = true;                // what begin() answers on a client made from now on
+  bool beginOk = nextBeginOk, started = false, checksum = true;
   uint8_t channel = 1;
   unsigned updates = 0;
   bool online[20] = {};

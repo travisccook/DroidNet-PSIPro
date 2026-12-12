@@ -7,14 +7,18 @@
 #include <Arduino.h>
 #include <driver/rmt_encoder.h>
 #include <driver/rmt_tx.h>
+#include <esp_log.h>
 #include <esp_timer.h>
 #include "../../include/led_frame.h"
 
-// An RMT error is printed once and is never fatal: the panel goes dark or keeps its last frame, loop() runs on.
+// An RMT error is never fatal: the panel goes dark or keeps its last frame, loop() runs on. The first one is printed,
+// and the one that ends the output for good (": off"); the driver's own log would repeat them at every frame.
 class RmtSink {
 public:
   void begin(int pin) {
     if (m_channel) return;
+    // In setup(): the Arduino core sets every tag's level before that, and not again.
+    esp_log_level_set("rmt", ESP_LOG_NONE);
     rmt_tx_channel_config_t ch = {};
     ch.gpio_num = (gpio_num_t)pin;
     ch.clk_src = RMT_CLK_SRC_DEFAULT;
@@ -38,7 +42,13 @@ public:
     if (!m_ready) return;
     // A frame takes 1.4 ms. One that has not ended in 10 ms is stopped, so that its bytes are free again.
     if (ok("wait", rmt_tx_wait_all_done(m_channel, 10))) return;
+    report();
+    m_said = false;                        // if it does not come back, that is said too
     m_ready = ok("stop", rmt_disable(m_channel)) && ok("restart", rmt_enable(m_channel));
+    m_said = true;
+    // LedController counts the low time from the end of a whole frame. This one was cut: without a latch here the LEDs
+    // would take the next frame as the rest of it.
+    if (m_ready) waitUs(LED_FRAME_LOW_US);
   }
 
   void send(const uint8_t* bytes, size_t n) {
@@ -63,24 +73,26 @@ private:
     return s;
   }
 
-  // Keeps the first error. It is printed at the next frame: begin() runs before setup() has opened Serial.
+  // Keeps the error, the first time, for report(): it is printed at the next frame, as begin() runs before setup() has
+  // opened Serial.
   bool ok(const char* what, esp_err_t e) {
     if (e == ESP_OK) return true;
-    if (m_error == ESP_OK) { m_error = e; m_what = what; }
+    if (!m_said) { m_said = true; m_error = e; m_what = what; }
     return false;
   }
+  // Never waits: Serial drops what nobody reads (setup() sets no transmit timeout), and all of it before it is open.
   void report() {
-    if (m_error == ESP_OK || m_reported) return;
-    m_reported = true;
-    Serial.printf("LED output: RMT %s failed (%s)\n", m_what, esp_err_to_name(m_error));
+    if (m_error == ESP_OK) return;
+    Serial.printf("LED output: RMT %s failed (%s)%s\n", m_what, esp_err_to_name(m_error), m_ready ? "" : ": off");
+    m_error = ESP_OK;
   }
 
   rmt_channel_handle_t m_channel = nullptr;
   rmt_encoder_handle_t m_encoder = nullptr;
   bool m_ready = false;
-  esp_err_t m_error = ESP_OK;
+  esp_err_t m_error = ESP_OK;              // not printed yet
   const char* m_what = "";
-  bool m_reported = false;
+  bool m_said = false;                     // an error has been kept: later ones are not
 };
 
 #endif  // RMT_SINK_H

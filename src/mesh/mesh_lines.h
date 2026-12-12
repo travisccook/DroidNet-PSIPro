@@ -28,6 +28,8 @@ typedef NoLock MeshLock;
 static const uint8_t MESH_QUEUE_LINES = 48;
 static LineQueue<MeshLock, MESH_QUEUE_LINES, CMD_MAX_LENGTH> meshQueue;
 
+static uint16_t meshRepliesLost = 0;   // replies meshSend refused: the "mesh" console command shows the count
+
 // Sends one text to one WCB. Null until the mesh is up: a reply then goes nowhere.
 extern bool (*meshSend)(uint8_t target, const char* text);
 bool (*meshSend)(uint8_t target, const char* text) = nullptr;
@@ -69,5 +71,5 @@ inline void meshLinesTick() {
 // `target` is a WCB's number, or 0 for the USB console. Never a broadcast.
 inline void psiReply(uint8_t target, const char* text) {
   if (target == 0) Serial.println(text);
-  else if (meshSend) meshSend(target, text);
+  else if (meshSend && !meshSend(target, text) && meshRepliesLost < 65535) meshRepliesLost++;
 }

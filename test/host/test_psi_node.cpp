@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "../../src/main.cpp"  // the firmware, verbatim
+#include "../../src/esp32/node_store.h"
 
 static int g_fail = 0, g_total = 0;
 #define CHECK(cond) do { g_total++; if(!(cond)){ g_fail++; \
@@ -100,12 +101,14 @@ int main() {
   // Bad values: refused with the usage, nothing saved or changed.
   fresh();
   for (const char* bad : {"mesh id 20", "mesh id 0", "mesh id", "mesh name 2fast", "mesh name a b", "mesh ch 12",
+                          "mesh restart now", "mesh show all", "mesh off now",
                           "mesh q 21", "mesh oct 1 2", "mesh pw", "mesh pw a,b", "mesh crc maybe", "mesh bogus",
                           "mesh pw 1234567890123456789012345678901234567890", "psi role", "psi role side", "psi"}) {
     const std::string out = type(bad);
     CHECK(starts(out, "ERROR "));
     CHECK(out.find('\n') == out.size() - 1);            // one line
   }
+  CHECK(g_restarts == 0);
   CHECK(g_saves == 0 && g_cfg.id == 0 && !strcmp(g_cfg.alias, "PSIFront") && !g_cfg.password[0] && psiRoleFront());
 
   // Settings the HoloLifter has and this board does not.
@@ -121,6 +124,11 @@ int main() {
   CHECK(starts(type("mesh id 9"), "ERROR ") && g_cfg.id == 0);
   CHECK(starts(type("psi role rear"), "ERROR ") && psiRoleFront() && !strcmp(g_cfg.alias, "PSIFront"));
   g_saveOk = true;
+  // The same when it is the role that is not saved: the name does not go ahead without it.
+  g_prefs_full = true;
+  CHECK(type("psi role rear") == "ERROR not saved\n");
+  g_prefs_full = false;
+  CHECK(psiRoleFront() && g_saves == 0 && !strcmp(g_cfg.alias, "PSIFront"));
 
   // The role: at once, with the default name behind it. A name of the owner's own stays.
   CHECK(has(type("psi role rear"), "mesh restart"));
@@ -133,6 +141,17 @@ int main() {
   type("mesh name psifront");                           // not exactly the default: the owner's
   type("psi role front"); type("psi role rear");
   CHECK(!strcmp(g_stored.alias, "psifront"));
+
+  // "mesh" counts what was lost: lines the full queue refused, and answers the mesh did not take.
+  CHECK(has(type("mesh"), "lost: lines=0 answers=0\n"));
+  for (int i = 0; i < MESH_QUEUE_LINES + 2; i++) meshPush(2, "4T16");
+  meshSend = [](uint8_t, const char*) { return false; };
+  psiReply(3, "x"); psiReply(3, "x"); psiReply(3, "x");
+  psiReply(0, "x");                                     // the console is not the mesh
+  meshSend = sendByMesh;
+  psiReply(3, "x");
+  CHECK(has(type("mesh"), "lost: lines=2 answers=3\n"));
+  passes(MESH_QUEUE_LINES + 1);
 
   // Tags: by role, whatever the name.
   {
@@ -230,6 +249,37 @@ int main() {
     CHECK(starts(type(tooLong.c_str()), "ERROR ") && lastPSIeventCode == 16 && g_saves == 0);
     CHECK(!strcmp(cmdString, "0T16"));
     type("4T17"); CHECK(lastPSIeventCode == 17);        // the next line starts clean
+  }
+
+  // src/esp32/node_store.h: a blank chip, everything back as it was saved, a damaged value, a save that fails.
+  {
+    nodecfg::NodeConfig c, d;
+    psiSetRoleFront(false);
+    nodeStoreLoad(c);
+    CHECK(c.id == 0 && !strcmp(c.alias, "PSIRear") && !c.password[0] && c.channel == 1 && c.floorQ == 3 && c.checksum);
+    CHECK(psiMeshBlocker(c) != nullptr);
+    psiSetRoleFront(true);
+    nodeStoreLoad(c);
+    CHECK(!strcmp(c.alias, "PSIFront"));
+    c.id = 19; strcpy(c.alias, "ABCDEFGHIJKLMNOPQRSTUVWX"); c.floorQ = 20; c.channel = 11; c.oct2 = 0xAB; c.oct3 = 0xCD;
+    strcpy(c.password, "123456789012345678901234567890123456789"); c.checksum = false;
+    CHECK(nodeStoreSave(c));
+    nodeStoreLoad(d);
+    CHECK(d.id == 19 && !strcmp(d.alias, c.alias) && d.floorQ == 20 && d.channel == 11 && d.oct2 == 0xAB &&
+          d.oct3 == 0xCD && !strcmp(d.password, c.password) && !d.checksum);
+    c.password[0] = '\0';                               // "mesh off" is a save too
+    CHECK(nodeStoreSave(c));
+    nodeStoreLoad(d);
+    CHECK(!d.password[0] && d.id == 19);
+    g_prefs_full = true;
+    CHECK(!nodeStoreSave(c));
+    g_prefs_full = false;
+    Preferences p;
+    p.begin("psimesh", false);
+    p.putUChar("id", 77); p.putUChar("ch", 14); p.putUChar("q", 99); p.putString("alias", "2 bad"); p.putString("pw", "a,b");
+    p.end();
+    nodeStoreLoad(d);
+    CHECK(d.id == 0 && d.channel == 1 && d.floorQ == 3 && !strcmp(d.alias, "PSIFront") && !d.password[0]);
   }
 
   // The mesh password, in no answer and on no console line, whatever is typed around it.

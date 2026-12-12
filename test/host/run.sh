@@ -21,6 +21,7 @@
 #   1m. the ESP32's LED frames: the wire bytes, the S9 gate, the low time between frames (a recording sink)
 #   1n. the board's own settings and commands: the USB console and #PS over the mesh; the copied HoloLifter files are
 #       its commit 42d351a (when that checkout is here)
+#   1p. the ESP32 adapters over stand-ins for the chip: the mesh (WCB_Client mock), the saved settings, the LED sink's errors
 #   2. psi_vm.h decode-walk test (every VM program: known ops, in-bounds arities, reaches OP_END)
 #   3. (retired: the firmware-layer guards are timeline scenarios now, stage 6c, on the real main.cpp)
 #   4. command-buffer width guard (the longest v1.3 scored line is 102 chars)
@@ -36,6 +37,7 @@
 #   9. REAL cross-compile for the ATmega32U4 (optional; needs PlatformIO)
 #   9c. both Pro Micro images byte-identical to avr_baseline.sha256 (optional; needs PlatformIO)
 #   11. the ESP32 build (PSI_MESH, 32 sections, every look) against the same goldens and scenarios
+#   12. the ESP32 image itself: built, and esp32_checks.sh (optional; needs PlatformIO and its ESP32 platform)
 #   R2 review (last): the independent review's findings on the R2 line; fails while one is open
 set -e
 cd "$(dirname "$0")"
@@ -198,6 +200,16 @@ if git -C "$HOLO_REPO" cat-file -e "$HOLO_PIN^{commit}" 2>/dev/null; then
 else
   echo "    (skipped: no HoloLifter checkout with $HOLO_PIN at $HOLO_REPO)"
 fi
+echo "[1p] the ESP32 adapters over stand-ins for the chip (PSI_MESH)"
+# src/esp32/mesh_glue.h in the firmware: off until it has a password and a number, what the library is given before
+# begin(), the channel saved when the mesh moves, another node heard. src/esp32/rmt_sink.h: the LED sink when the RMT
+# driver fails (a latch after a cut frame, each kind of failure said once). Stage 12 builds both for the chip.
+for t in test_mesh_glue test_rmt_sink; do
+  "$CXX_SAN" -std=gnu++17 -O1 -fsigned-char -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra \
+      -Wno-macro-redefined -DPSI_MESH -DPSI_SCORE_CAP=32 -I native_mocks -I mesh_mocks -I ../../include \
+      '-DWDP_FW="abcdef0"' "$t.cpp" "$NODE_CONFIG" -o "$T/psi_$t"
+  "$T/psi_$t"
+done
 echo "[2/9] psi_vm.h decode-walk test"
 # Structural check of every VM program (test/host/test_psi_vm.cpp): ops are known,
 # arities consume in-bounds bytes, every program reaches OP_END within its array. Built
@@ -604,6 +616,24 @@ done
 echo "      $ngold captures identical, $nscen scenarios ok, $nleft left out:"
 sed 's/^/        /' "$T/mesh_left_out.txt"
 if [ "$nleft" -ne "$(wc -l < "$T/mesh_left_out.txt")" ]; then echo "FAIL: the list names a row or scenario that does not exist"; exit 1; fi
+
+echo "[12] the ESP32 image: PSIPro-qtpys3 built and checked (esp32_checks.sh) -- optional"
+# Skipped, not downloaded, where the platform platformio.ini names is not installed: it and its tools are a few GB.
+ESP32_PLATFORM="$(sed -n 's:^platform = .*/platform-espressif32/releases/download/\([0-9.]*\)/.*:\1:p' ../../platformio.ini)"
+if [ -z "$ESP32_PLATFORM" ]; then echo "FAIL: platformio.ini names no ESP32 platform release"; exit 1; fi
+esp32_installed() {
+  for f in "${PLATFORMIO_CORE_DIR:-$HOME/.platformio}"/platforms/espressif32*/platform.json; do
+    grep -qsF "\"version\": \"$ESP32_PLATFORM\"" "$f" && return 0
+  done
+  return 1
+}
+if [ -n "$PIO" ] && esp32_installed; then
+  ( cd ../.. && "$PIO" run -e PSIPro-qtpys3 ) > "$T/esp32_build.log" 2>&1 || { cat "$T/esp32_build.log"; echo "FAIL: PSIPro-qtpys3 did not build"; exit 1; }
+  grep -E '^(RAM|Flash):' "$T/esp32_build.log" | sed 's/^/      /'
+  ./esp32_checks.sh
+else
+  echo "SKIP: needs PlatformIO and the ESP32 platform $ESP32_PLATFORM: pio pkg install -e PSIPro-qtpys3"
+fi
 
 echo "[R2 review] the independent review of the R2 line (0e87a91..be6e9d2), 2026-11-21"
 # REVIEW FINDINGS, not the layer's own tests. Last, so that every stage above has run first. The

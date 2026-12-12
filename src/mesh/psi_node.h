@@ -109,6 +109,8 @@ inline void psiConsoleShow() {
   psiSay(out);
   snprintf(out, sizeof out, "  fw=%s board=" PSI_BOARD " slot=%s", g_nodeHooks.fw, g_nodeHooks.slot);
   psiSay(out);
+  snprintf(out, sizeof out, "  lost: lines=%u answers=%u", (unsigned)meshQueue.dropped(), (unsigned)meshRepliesLost);
+  psiSay(out);
   psiSay("  (changes to these, except the role, apply after: mesh restart)");
 }
 
@@ -133,6 +135,11 @@ inline void psiConsoleMesh(const char* line) {
   if (n && !psiWordIn(word, n, "show pw oct ch q crc id name off restart")) {
     psiSayError("mesh [show|pw|oct|ch|q|crc|id|name|off|restart]");
     return;
+  }
+  // These two take nothing after them. The shared parser would let it pass.
+  if (p[n] && p[n + strspn(p + n, " ")]) {
+    if (strcmp(word, "show") == 0)    { psiSayError("mesh show"); return; }
+    if (strcmp(word, "restart") == 0) { psiSayError("mesh restart"); return; }
   }
 
   nodecfg::UsbCmd u;
@@ -161,12 +168,14 @@ inline void psiConsoleMesh(const char* line) {
 
 // The role applies at once. The default name goes with it; a name of the owner's own stays.
 inline void psiConsoleRole(bool front) {
+  const bool was = psiRoleFront();
+  psiSetRoleFront(front);
+  if (psiRoleFront() != front) { psiSayError("not saved"); return; }
   if (strcmp(g_node->alias, psiDefaultName(!front)) == 0) {
     nodecfg::NodeConfig next = *g_node;
     snprintf(next.alias, sizeof next.alias, "%s", psiDefaultName(front));
-    if (!psiNodeSave(next)) return;
+    if (!psiNodeSave(next)) { psiSetRoleFront(was); return; }
   }
-  psiSetRoleFront(front);
   char out[128];
   snprintf(out, sizeof out, "OK role=%s name=%s. Name, number and tags apply after: mesh restart",
            front ? "front" : "rear", g_node->alias);

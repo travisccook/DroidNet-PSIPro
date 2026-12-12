@@ -3,6 +3,7 @@
 //   * begin(name, readOnly) opens a namespace; a read-only begin() of a namespace that was never written fails;
 //   * a put on an instance opened read-only, or never begun, writes nothing and returns 0;
 //   * a get on an instance never begun returns the default;
+//   * with g_prefs_full set every put fails, as on a full or worn-out flash;
 //   * the store outlives the instances, per namespace (as flash does); g_prefs_reset() is a factory-fresh chip.
 // g_prefs_writes counts every write that reached the store (put and remove), so a test can show that a write of
 // the value already stored never happens.
@@ -34,7 +35,8 @@ struct PrefsEntry { char type; uint32_t num; std::string str; };   // type: 'u' 
 inline std::map<std::string, std::map<std::string, PrefsEntry>> g_prefs_store;
 inline std::set<std::string> g_prefs_namespaces;   // namespaces that exist (created by a writable begin)
 inline unsigned g_prefs_writes = 0;
-inline void g_prefs_reset() { g_prefs_store.clear(); g_prefs_namespaces.clear(); g_prefs_writes = 0; }
+inline bool g_prefs_full = false;
+inline void g_prefs_reset() { g_prefs_full = false; g_prefs_store.clear(); g_prefs_namespaces.clear(); g_prefs_writes = 0; }
 
 class Preferences {
   std::string ns_;
@@ -47,7 +49,7 @@ class Preferences {
     return (e == n->second.end() || e->second.type != type) ? nullptr : &e->second;
   }
   size_t put(const char* key, const PrefsEntry& v, size_t ok) {
-    if (!begun_ || ro_ || !key || !*key) return 0;
+    if (!begun_ || ro_ || !key || !*key || g_prefs_full) return 0;
     g_prefs_store[ns_][key] = v;
     g_prefs_writes++;
     return ok;

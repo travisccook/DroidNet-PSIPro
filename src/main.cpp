@@ -401,6 +401,10 @@ static inline bool contractHoldsLevels()     { return false; }
 #endif
 #ifdef PSI_MESH
 #include "mesh/psi_node.h"   // the board's number, name and role: the USB console and the #PS commands
+#ifdef ARDUINO_ARCH_ESP32
+#include "esp32/mesh_glue.h" // the radio, the flash and the USB port behind them (the host tests have their own)
+static nodecfg::NodeConfig nodeConfig;
+#endif
 #endif
 
 
@@ -430,6 +434,7 @@ void setup() {
 #ifdef PSI_MESH
   // Commands come over the mesh; the USB port is the console.
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);                // no computer, the normal case in a droid: output is dropped, not waited for
   serialPort=&Serial;                      // only DEBUG_PRINT uses it in this build
 #else
   // Setup the Serial for debug and command input
@@ -486,6 +491,11 @@ void setup() {
   DEBUG_PRINT("Global LED Brightness set to :"); DEBUG_PRINT_LN(globalBrightnessValue);
   // No second setBrightness() here: a plain show() keeps the boot scale (10), as the golden frames record.
   
+#if defined(PSI_MESH) && defined(ARDUINO_ARCH_ESP32)
+  nodeStoreLoad(nodeConfig);
+  meshBegin(nodeConfig);
+#endif
+
   DEBUG_PRINT_LN("Ready");
 }
 
@@ -541,6 +551,9 @@ void loop()
   contractReplyTick();
 
 #ifdef PSI_MESH
+#ifdef ARDUINO_ARCH_ESP32
+  meshTick();                              // the mesh library's own work, and the USB console
+#endif
   // One line from the mesh. Last, as the Pro Micro's core reads the serial port after every pass.
   meshLinesTick();
 #else
