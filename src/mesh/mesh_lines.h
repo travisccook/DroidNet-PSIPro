@@ -2,7 +2,8 @@
 // build's serial intake and of its writes to the wired WCB.
 //
 //   in:  meshPush() copies a line into a queue, on the Wi-Fi task. meshLinesTick() takes one line off it a pass of
-//        loop() and psiRunLine() runs it: buildCommand(), then parseContract() or parseCommand(), as every build does.
+//        loop(), offers it to psi_node.h (the #PS commands), and else psiRunLine() runs it: buildCommand(), then
+//        parseContract() or parseCommand(), as every build does.
 //   out: psiReply() sends a text to one WCB through meshSend, or prints it when the USB console (sender 0) asked.
 //
 // No ESP32 includes and no WCB_Client here, so the host tests run this file as it is. The spinlock below is the one
@@ -40,10 +41,15 @@ inline uint8_t psiLineSender() { return g_lineSender; }
 
 #ifndef PSI_NO_CONTRACT
 inline void parseContract(const char* cmd);   // contract/ContractPSI.h, included after this file
+inline void contractReplyTick();
 #endif
+inline bool psiNodeMeshLine(uint8_t sender, const char* line);   // psi_node.h, included after that
 
 // Runs one command line, on the loop task. `line` has no line end; a longer one than buildCommand() holds is cut there.
 inline void psiRunLine(uint8_t sender, const char* line) {
+#ifndef PSI_NO_CONTRACT
+  contractReplyTick();   // one Q reply can be owed at a time: it goes out before this line can replace it
+#endif
   g_lineSender = sender;
   while (*line) buildCommand(*line++, cmdString);
   buildCommand('\r', cmdString);
@@ -57,7 +63,7 @@ inline void psiRunLine(uint8_t sender, const char* line) {
 inline void meshLinesTick() {
   char line[CMD_MAX_LENGTH];
   uint8_t sender;
-  if (meshQueue.pop(line, &sender)) psiRunLine(sender, line);
+  if (meshQueue.pop(line, &sender) && !psiNodeMeshLine(sender, line)) psiRunLine(sender, line);
 }
 
 // `target` is a WCB's number, or 0 for the USB console. Never a broadcast.

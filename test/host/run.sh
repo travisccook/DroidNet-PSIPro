@@ -19,6 +19,8 @@
 #   1e. the ESP32 build's saved settings, role and brightness (PSI_MESH, the Preferences mock)
 #   1k. the mesh command path: the line queue, and main.cpp (PSI_MESH) behind the WCB_Client mock
 #   1m. the ESP32's LED frames: the wire bytes, the S9 gate, the low time between frames (a recording sink)
+#   1n. the board's own settings and commands: the USB console and #PS over the mesh; the copied HoloLifter files are
+#       its commit 42d351a (when that checkout is here)
 #   2. psi_vm.h decode-walk test (every VM program: known ops, in-bounds arities, reaches OP_END)
 #   3. (retired: the firmware-layer guards are timeline scenarios now, stage 6c, on the real main.cpp)
 #   4. command-buffer width guard (the longest v1.3 scored line is 102 chars)
@@ -146,12 +148,14 @@ echo "[1d/9] WDP announce in the firmware (main.cpp + mocks)"
     -Wno-macro-redefined -DPSI_NO_STRIP_LOOKS -DPSI_ENABLE_I2C -DPSI_NO_CONTRACT -I native_mocks -I ../../include \
     '-DWDP_FW="abcdef0-dirty"' test_wdp_firmware.cpp -o "$T/psi_wdp_firmware_i2c"
 "$T/psi_wdp_firmware_i2c"
+# The one other source file of a PSI_MESH build's firmware: main.cpp includes its header through src/mesh/psi_node.h.
+NODE_CONFIG=../../src/esp32/shared/NodeConfig.cpp
 echo "[1e/9] ESP32 saved settings, role and brightness (PSI_MESH, Preferences mock)"
 # src/main.cpp verbatim with -DPSI_MESH against mesh_mocks/Preferences.h: the blank-chip defaults, the clamp, the role
 # across a restart, no write of a value already stored, brightness 20 on every frame, "1P0" refused, "2P250" kept.
 "$CXX_SAN" -std=gnu++17 -O1 -fsigned-char -fsanitize=address,undefined -fno-sanitize-recover=all \
     -Wno-macro-redefined -DPSI_NO_STRIP_LOOKS -DPSI_MESH -I native_mocks -I mesh_mocks -I ../../include \
-    '-DWDP_FW="abcdef0"' test_psi_settings.cpp -o "$T/psi_settings"
+    '-DWDP_FW="abcdef0"' test_psi_settings.cpp "$NODE_CONFIG" -o "$T/psi_settings"
 "$T/psi_settings"
 echo "[1k] commands from the mesh, replies to one WCB (PSI_MESH, WCB_Client mock)"
 # src/mesh/line_queue.h (from the Flthy port) carries each line from WCB_Client's Wi-Fi-task callback to loop(): order,
@@ -163,7 +167,7 @@ echo "[1k] commands from the mesh, replies to one WCB (PSI_MESH, WCB_Client mock
 # front and rear addresses, and the Q reply to the WCB that asked, to the one r= names, or to the USB console.
 "$CXX_SAN" -std=gnu++17 -O1 -fsigned-char -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra \
     -Wno-macro-redefined -DPSI_MESH -DPSI_SCORE_CAP=32 -I native_mocks -I mesh_mocks -I ../../include \
-    '-DWDP_FW="abcdef0"' test_mesh_lines.cpp -o "$T/psi_mesh_lines"
+    '-DWDP_FW="abcdef0"' test_mesh_lines.cpp "$NODE_CONFIG" -o "$T/psi_mesh_lines"
 "$T/psi_mesh_lines"
 echo "[1m] the ESP32's LED frames: wire bytes, frame gate, low time between frames"
 # include/led_frame.h over a recording sink and a fake clock: every (value, scale) pair staged as scale8() has it, a held
@@ -174,6 +178,26 @@ for gate in "" -DLED_TEST_NO_GATE; do
       test_led_frame.cpp -o "$T/psi_led_frame"
   "$T/psi_led_frame"
 done
+echo "[1n] the board's own settings and commands (PSI_MESH, fake hooks)"
+# src/mesh/psi_node.h in the firmware: setup on the USB console, #PSI / #PSZQ / #PSR from the mesh and every refusal, the
+# default name that follows the role, a restart refused on trial, and the mesh password in nothing the board says.
+"$CXX_SAN" -std=gnu++17 -O1 -fsigned-char -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra \
+    -Wno-macro-redefined -DPSI_MESH -DPSI_SCORE_CAP=32 -I native_mocks -I mesh_mocks -I ../../include \
+    '-DWDP_FW="abcdef0"' test_psi_node.cpp "$NODE_CONFIG" -o "$T/psi_node"
+"$T/psi_node"
+# src/esp32/shared/ is copied from the HoloLifter and not edited here. Checked when that checkout is on this machine
+# (HOLO_REPO, default ../DroidNet-HoloLifter beside this repo) and has the commit.
+HOLO_REPO="${HOLO_REPO:-../../../DroidNet-HoloLifter}"
+HOLO_PIN=42d351a
+if git -C "$HOLO_REPO" cat-file -e "$HOLO_PIN^{commit}" 2>/dev/null; then
+  for f in NodeConfig/NodeConfig.h NodeConfig/NodeConfig.cpp MaintCore/ValidityGate.h MaintCore/ValidityGate.cpp; do
+    git -C "$HOLO_REPO" show "$HOLO_PIN:lib/$f" | cmp -s - "../../src/esp32/shared/${f##*/}" \
+      || { echo "FAIL: src/esp32/shared/${f##*/} differs from the HoloLifter's $HOLO_PIN"; exit 1; }
+  done
+  echo "    src/esp32/shared/ identical to the HoloLifter's $HOLO_PIN"
+else
+  echo "    (skipped: no HoloLifter checkout with $HOLO_PIN at $HOLO_REPO)"
+fi
 echo "[2/9] psi_vm.h decode-walk test"
 # Structural check of every VM program (test/host/test_psi_vm.cpp): ops are known,
 # arities consume in-bounds bytes, every program reaches OP_END within its array. Built
@@ -549,9 +573,9 @@ echo "[11] the ESP32 build against the same goldens and scenarios (PSI_MESH, 32 
 MESH_FLAGS="-std=gnu++17 -O1 -fsigned-char -fsanitize=address,undefined -fno-sanitize-recover=all -w
     -DPSI_MESH -DPSI_SCORE_CAP=32 -I . -I native_mocks -I mesh_mocks -I ../../include"
 # shellcheck disable=SC2086
-"$CXX_SAN" $MESH_FLAGS '-DWDP_FW="abcdef0"' golden_native.cpp -o "$T/psi_golden_mesh"
+"$CXX_SAN" $MESH_FLAGS '-DWDP_FW="abcdef0"' golden_native.cpp "$NODE_CONFIG" -o "$T/psi_golden_mesh"
 # shellcheck disable=SC2086
-"$CXX_SAN" $MESH_FLAGS '-DWDP_FW="abcdef0"' test_timeline.cpp -o "$T/psi_timeline_mesh"
+"$CXX_SAN" $MESH_FLAGS '-DWDP_FW="abcdef0"' test_timeline.cpp "$NODE_CONFIG" -o "$T/psi_timeline_mesh"
 cat > "$T/mesh_left_out.txt" <<'LEFT_OUT'
 golden   mode15_alwayson                  the pot: a blank EEPROM (ff) takes the brightness from it
 golden   mode02_alwayson                  the pot: a blank EEPROM (ff) takes the brightness from it

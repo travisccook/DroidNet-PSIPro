@@ -399,6 +399,9 @@ static inline bool contractYieldForD(int)    { return true; }    // upstream: D 
 static inline void contractOwnerSet3P()      { }
 static inline bool contractHoldsLevels()     { return false; }
 #endif
+#ifdef PSI_MESH
+#include "mesh/psi_node.h"   // the board's number, name and role: the USB console and the #PS commands
+#endif
 
 
 // Setup
