@@ -43,6 +43,9 @@ if [ -z "$PIO" ] || [ ! -x "$PIO" ]; then
 fi
 
 export PSI_WDP_FW=4ee332b
+# Only this build's hex may be hashed. With PLATFORMIO_BUILD_DIR set the build would go elsewhere, and leave an old one here.
+unset PLATFORMIO_BUILD_DIR
+for env in PSIPro PSIPro-i2c; do rm -f "$root/.pio/build/$env/firmware.hex"; done
 ( cd "$root" && "$PIO" run -e PSIPro -e PSIPro-i2c ) > "${TMPDIR:-/tmp}/avr_identity.$$.log" 2>&1 \
   || { cat "${TMPDIR:-/tmp}/avr_identity.$$.log"; rm -f "${TMPDIR:-/tmp}/avr_identity.$$.log"; echo "FAIL: the build failed"; exit 1; }
 rm -f "${TMPDIR:-/tmp}/avr_identity.$$.log"
@@ -53,6 +56,7 @@ for env in PSIPro PSIPro-i2c; do
   want="$(grep -v '^#' "$base" | awk -v e="$env" '$2==e {print $1}')"
   size="$(grep -v '^#' "$base" | awk -v e="$env" '$2==e {print $3}')"
   [ -n "$want" ] || { echo "FAIL: $env has no line in avr_baseline.sha256"; bad=1; continue; }
+  [ -f "$hex" ] || { echo "FAIL: the build left no $hex"; bad=1; continue; }
   got="$(sha256 "$hex")"
   if [ "$got" = "$want" ]; then
     echo "      $env image identical ($(wc -c < "$hex" | tr -d ' ') bytes of hex)"

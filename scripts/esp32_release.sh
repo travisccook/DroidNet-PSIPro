@@ -1,24 +1,31 @@
 #!/usr/bin/env bash
-# Makes the two files of an ESP32 release from a clean checkout, and their entries in manifest.json:
-#   PSIPro-qtpys3-<commit>.bin        for updates over the mesh (scripts/relay_update.py)
+# Makes an ESP32 release from a clean checkout, in a folder of its own:
+#   PSIPro-qtpys3-<commit>.bin        for updates over the mesh
 #   PSIPro-qtpys3-<commit>-full.bin   bootloader, slots and firmware in one, for the first flash over USB
-# NOTICES-ESP32.txt goes with them. The Pro Micro entries of the manifest stay as they are.
+#   manifest.json                     what they are, for a sender of updates to check before it sends anything
+#   NOTICES-ESP32.txt                 the licence notices: they go with either image
+#
+# The manifest has the keys of the FlthyHPs fork's (tools/release_esp32.py there), so that one sender reads both:
+# tools/mesh_ota_send.py in DroidNetSignalBooster. Do not rename a key or change what it means; more may be added.
+# firmware/manifest.json is the Pro Micro's and is never touched.
 #
 # It commits nothing. DO NOT COMMIT AN IMAGE BEFORE docs/BENCH_ESP32.md HAS PASSED. Until then, name a folder outside
-# the repository. When it has passed, change STATUS below.
+# the repository. When it has passed, change STATUS and TESTED below.
 #
 # The environment is fixed: the rollback test image ([env:PSIPro-qtpys3-rollbacktest]) cannot be released with this.
 #
-# usage: scripts/esp32_release.sh [folder]      default: firmware/      PIO=/path/to/pio overrides the PlatformIO lookup
+# usage: scripts/esp32_release.sh [folder]      default: firmware/esp32/      PIO=/path/to/pio overrides the PlatformIO lookup
 # Part of the DroidNet PSI Pro fork. Copyright (c) 2026 Travis Cook. SPDX-License-Identifier: MIT
 set -euo pipefail
 STATUS="NEVER FLASHED TO HARDWARE. Built and host-tested only. Bench-test it first: docs/BENCH_ESP32.md."
+TESTED=false                                     # tested_on_hardware in the manifest: true or false
 ENV_NAME=PSIPro-qtpys3
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 root="$(cd "$(dirname "$0")/.." && pwd)"
-out="${1:-$root/firmware}"
 [ $# -le 1 ] || fail "usage: esp32_release.sh [folder]"
+out="${1:-$root/firmware/esp32}"
+[ $# -eq 1 ] || mkdir -p "$out"
 [ -d "$out" ] || fail "$out is not a folder"
 out="$(cd "$out" && pwd)"
 cd "$root"
@@ -54,10 +61,10 @@ test/host/esp32_checks.sh
 clean "after the build"
 [ "$(git rev-parse --short=7 HEAD)" = "$commit" ] || fail "the commit changed during the build"
 
-python3 -B - "$build" "$out" "$commit" "$STATUS" "$ENV_NAME" "$core" "$platform" <<'PY'
+python3 -B - "$build" "$out" "$commit" "$STATUS" "$TESTED" "$ENV_NAME" "$core" "$platform" <<'PY'
 import datetime, hashlib, json, os, sys
 
-build, out, commit, status, env, core, platform = sys.argv[1:]
+build, out, commit, status, tested, env, core, platform = sys.argv[1:]
 sys.path.insert(0, "scripts")
 import relay_update as ru
 
@@ -71,6 +78,8 @@ def read(name):
         return f.read()
 
 
+if tested not in ("true", "false"):
+    fail("TESTED is true or false")
 app, full = read("firmware.bin"), read("firmware.factory.bin")
 try:
     ru.check_image(app, ru.MARKER.encode("ascii"))
@@ -83,40 +92,69 @@ if b"\0" + commit.encode("ascii") + b"\0" not in app:
 bootloader, partitions = read("bootloader.bin"), read("partitions.bin")
 if not (full.startswith(bootloader) and full[0x8000:0x8000 + len(partitions)] == partitions and full[0x10000:] == app):
     fail("firmware.factory.bin is not this bootloader, these partitions and this firmware")
+# A sender looks for this in the board's answer to #PSI (src/mesh/psi_node.h), with the version filled in.
+answer = "ver={version} board=qtpys3"
+if answer.replace("{version}", "%s").encode("ascii") not in app:
+    fail(f"the answer to #PSI in firmware.bin does not read {answer}")
 
-mine = os.path.join(out, "manifest.json")
-with open(mine if os.path.exists(mine) else "firmware/manifest.json", encoding="utf-8") as f:
-    manifest = json.load(f)
-common = {
-    "chip": "esp32s3", "mcu": "ESP32-S3", "env": env,
-    "status": status, "built": datetime.date.today().isoformat(), "source_commit": commit,
-    "board": "PSI Pro with an Adafruit QT Py ESP32-S3 (#5426 or #5700) in place of the Pro Micro",
-    "toolchain": f"pioarduino platform-espressif32 {platform}, Arduino core {core}", "notices": "NOTICES-ESP32.txt",
-}
-files = [
-    (f"PSIPro-qtpys3-{commit}.bin", app, "ESP32: update over the mesh",
-     {"hardware": "qtpys3", "marker": ru.MARKER, "chip_family": ru.CHIP_FAMILY,
-      "update_via": "scripts/relay_update.py (docs/MESH_UPDATES.md). Not for a first flash."}),
-    (f"PSIPro-qtpys3-{commit}-full.bin", full, "ESP32: first flash over USB",
-     {"flash_address": "0x0",
-      "flash_via": "esptool, at 0x0 (docs/ESP32_SETUP.md). Erases the board's mesh settings. Not for an update."}),
-]
-kept = [a for a in manifest["artifacts"] if a.get("env") != env]
-for a in manifest["artifacts"]:
-    if a.get("env") == env and a["file"] not in [name for name, *_ in files]:
-        print(f"no longer in the manifest: {a['file']}")
-for name, data, role, more in files:
+path = os.path.join(out, "manifest.json")
+if os.path.exists(path):
+    with open(path, encoding="utf-8") as f:
+        node = json.load(f).get("node")
+    if node != "PSIPro":
+        fail(f"{path} is not an ESP32 manifest of the PSI. Name another folder")
+
+
+def entry(name, data):
     with open(os.path.join(out, name), "wb") as f:
         f.write(data)
-    kept.append({"file": name, "role": role, **common, **more, "size_bytes": len(data),
-                 "sha256": hashlib.sha256(data).hexdigest()})
     print(f"{os.path.join(out, name)}  {len(data)} bytes")
-manifest["artifacts"] = kept
-with open(mine + ".new", "w", encoding="utf-8") as f:
+    return {"file": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+update, first = f"PSIPro-qtpys3-{commit}.bin", f"PSIPro-qtpys3-{commit}-full.bin"
+manifest = {
+    "node": "PSIPro",
+    "version": commit,                           # the board says ver=<this> after the update
+    "built_from_commit": commit,
+    "env": env,
+    "board": "psi_qtpy_s3",
+    "chip_family": ru.CHIP_FAMILY,
+    "tested_on_hardware": tested == "true",
+    "ota_requires": "a WCB switched on and in range (the new image must hear the mesh within 30 s of booting, or it "
+                    "rolls back)",
+    "ota": {
+        "method": "wcb-relay",
+        "packet_types": {"begin": 20, "data": 21, "ack": 22, "end": 23, "abort": 24},
+        "data_payload": ru.PIECE,
+    },
+    # Optional for the shared sender.
+    "image_marker": ru.MARKER,
+    "before": [";w{target},!**M:v=idle"],        # an armed show: BEGIN would be refused
+    # 45 s: before the 30 s trial is over, the right answer does not show that the new image stays.
+    "confirm": {"ask": ";w{target},#PSI", "expect": answer, "after_s": 45, "tries": 5, "every_s": 10},
+    "files": {
+        "ota": entry(update, app),
+        "full": {**entry(first, full), "flash_address": "0x0",
+                 "note": "The first flash, over USB with esptool (docs/ESP32_SETUP.md). It erases the board's mesh "
+                         "settings. Never for an update."},
+    },
+    # For people.
+    "status": status,
+    "built": datetime.date.today().isoformat(),
+    "hardware": "PSI Pro with an Adafruit QT Py ESP32-S3 (#5426 or #5700) in place of the Pro Micro",
+    "toolchain": f"pioarduino platform-espressif32 {platform}, Arduino core {core}",
+    "source_repo": "https://github.com/travisccook/DroidNet-PSIPro",
+    "notices": "NOTICES-ESP32.txt",
+}
+with open(path + ".new", "w", encoding="utf-8") as f:
     f.write(json.dumps(manifest, indent=2) + "\n")
-os.replace(mine + ".new", mine)
-print(mine)
+os.replace(path + ".new", path)
+print(path)
+for name in sorted(os.listdir(out)):
+    if name.startswith("PSIPro-qtpys3-") and name not in (update, first):
+        print(f"of an earlier release, and not in the manifest: {name}")
 PY
-[ "$out" = "$root/firmware" ] || cp "$notices" "$out/"
+cp "$notices" "$out/"
 echo "$out/NOTICES-ESP32.txt: pass it on with either image."
 echo "$STATUS"

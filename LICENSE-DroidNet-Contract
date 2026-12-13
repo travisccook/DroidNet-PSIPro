@@ -10,6 +10,10 @@ scripts/relay_update.py, scripts/esp32_release.sh — MIT, as below.
 The four files in src/esp32/shared/ (NodeConfig.h, NodeConfig.cpp, ValidityGate.h, ValidityGate.cpp) are
 byte-identical copies from DroidNet-HoloLifter, commit 42d351a. Their author licenses them MIT here; that
 repository itself stays GPL-3.0.
+boards/psi_qtpy_s3.json is not ours: it is boards/adafruit_qtpy_esp32s3_nopsram.json of the PlatformIO platform
+espressif32 55.03.313 (https://github.com/pioarduino/platform-espressif32), changed here: partitions, flash_size and
+maximum_size are for a 4 MB board, and flash_extra_images is taken out. That package gives its licence as Apache-2.0, in
+its platform.json and its LICENSE file; the board file has no notice of its own.
 
 MIT License
 

@@ -23,10 +23,17 @@ Target: SparkFun Pro Micro — **ATmega32U4 @ 16 MHz**.
 
 ## The ESP32 board
 
-There is **no ESP32 image here yet**. One is released after `docs/BENCH_ESP32.md` has passed. It will be two files:
-`PSIPro-qtpys3-<commit>-full.bin` for the first flash over USB, and `PSIPro-qtpys3-<commit>.bin` for updates through a WCB.
-Neither is for a Pro Micro, and the `.hex` files above are not for an ESP32. `NOTICES-ESP32.txt` goes with both. See
-`docs/ESP32_SETUP.md`.
+There is **no ESP32 image here yet**. One is released after `docs/BENCH_ESP32.md` has passed. It gets a folder of its own,
+`firmware/esp32/`, which `scripts/esp32_release.sh` makes:
+
+| File | For |
+| ---- | --- |
+| `PSIPro-qtpys3-<commit>-full.bin` | The first flash over USB |
+| `PSIPro-qtpys3-<commit>.bin` | Updates through a WCB |
+| `manifest.json` | What a sender of updates checks. Another format than the `manifest.json` in this folder, which is the Pro Micro's alone |
+| `NOTICES-ESP32.txt` | The licence notices, copied from this folder. They go with both images |
+
+Neither image is for a Pro Micro, and the `.hex` files above are not for an ESP32. See `docs/ESP32_SETUP.md`.
 
 ## Flashing via DroidNet
 

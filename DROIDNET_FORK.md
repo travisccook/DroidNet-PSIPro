@@ -373,13 +373,16 @@ sender of updates), 11 (the same golden captures and contract scenarios as the P
 check of the image). What no stage shows: the radio, the flash, the LED signal, power and heat.
 
 **A release.** Only after the bench has passed. From a clean commit, `scripts/esp32_release.sh` builds and checks the image
-and writes into `firmware/`:
+and writes into a folder of its own, `firmware/esp32/`:
 
 | File | For |
 | --- | --- |
 | `PSIPro-qtpys3-<commit>.bin` | Updates over the mesh |
 | `PSIPro-qtpys3-<commit>-full.bin` | The first flash over USB. It erases the settings |
-| `manifest.json` | An entry for each, with size and SHA-256. The Pro Micro entries stay |
+| `manifest.json` | Version, size, SHA-256 and what a sender has to do, with the keys of the FlthyHPs fork's manifest (`docs/MESH_UPDATES.md`) |
+| `NOTICES-ESP32.txt` | The licence notices |
+
+`firmware/manifest.json` is the Pro Micro's and is not touched.
 
 With a folder as its argument it writes there instead, to try it. It refuses a tree with changes, and it refuses the bench
 image that rolls back.
