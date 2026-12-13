@@ -365,8 +365,8 @@ For owners: `docs/ESP32_SETUP.md`. For whoever writes a sender of updates: `docs
 - Every look is in, and a show holds 32 sections. The announce says `contract.1.4`, without the `s`.
 - Commands come from the mesh or the USB port; the settings come from USB only. No I2C, no serial header, no pot, no jumper.
 - Mesh callbacks run on another task. They only put a line or a packet in a queue; `loop()` does the rest.
-- Updates arrive through a WCB, go to the spare slot, and are on trial for 30 s: the board has to hear another node of the
-  mesh, or the old firmware comes back.
+- Updates arrive through a WCB, go to the spare slot, and are on trial until the board has heard another node of the
+  mesh. If that takes more than 30 s, or it crashes or restarts first, the old firmware comes back.
 
 Its stages in `run.sh`: 1e and 1k to 1r (settings, mesh lines, LED frames, console, chip adapters, the receiver and the
 sender of updates), 11 (the same golden captures and contract scenarios as the Pro Micro build), 12 (the real build and a

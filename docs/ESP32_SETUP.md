@@ -214,13 +214,16 @@ python3 scripts/relay_update.py <port of the WCB> <number of the PSI> PSIPro-qtp
 - The script ends a show that is loaded on the PSI. The panel is dark during the update, which should take about 3 minutes.
 - Any failure on the way leaves the old firmware running. Start again.
 - The new firmware has **30 seconds to hear a WCB**. If it does not, the board goes back to the old firmware by itself.
-  A restart or a power cut in those 30 seconds also brings the old one back. So leave the droid on, and wait for `DONE`.
+  Until it has heard one, a restart or a power cut also brings the old one back. After that the new one stays. So leave the
+  droid on, and wait for `DONE`.
 - What counts as hearing a WCB: a command from any board of the mesh, or a heartbeat from a WCB the PSI knows (the numbers up
   to `mesh q`, and those it has learned). The script asks the new firmware a question, and that is a command.
 - If a good image goes back every time, look at the WCBs' ETM setting. **A WCB with `?ETM,OFF` sends no heartbeat at all**, and the
   PSI does not take its commands either. Switch ETM on (`?ETM,ON`). The heartbeat (`?ETM,HB`) is every 10 s by default.
 - `mesh off` without a restart, and then an update: the old firmware comes back, because the new one has no password.
-- New firmware that freezes but does not crash stays until the power is cut. The next start brings the old one back.
+- New firmware that freezes before it has heard a WCB stays until the power is cut, and the next start brings the old one
+  back. If it freezes or crashes **later**, the old one does not come back: the new one starts again after a power cut, and
+  may have to be replaced over USB.
 
 How it works, and what each answer means, is in `docs/MESH_UPDATES.md`.
 

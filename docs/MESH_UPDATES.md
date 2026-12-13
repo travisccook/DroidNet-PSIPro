@@ -166,7 +166,8 @@ again. This holds for every update, whatever the settings are.
   has ETM off, every update goes back, unless another board with ETM on is heard. Switch ETM on before an update.
 - When it was heard but the flash does not take the confirmation, the board tries again every 5 s and stays on trial until
   it has worked.
-- Firmware that freezes without crashing goes back at the next power cycle.
+- Firmware that freezes before it has heard the mesh goes back at the next power cycle. Once it has heard the mesh it is
+  confirmed: if it freezes or crashes later, the same firmware starts again, and it may take a USB cable to replace it.
 - `#PSR` and a new BEGIN are refused during the trial. Either would bring the old firmware back.
 
 **A good answer to END is not a success yet, and a missing one is not a failure.** The last answer can be lost while the
@@ -198,7 +199,6 @@ A sender that works with a WCB works here too, if it keeps to one relay and one 
 3. A length over 192 ends the update. A WCB cuts it to 192 and writes that.
 4. A packet from number 0, from a number over 20, or from the board's own number is ignored.
 5. A packet whose password field has no end is refused. A WCB sets the last byte to an end first.
-
 6. The first piece has to show an app image, so it has to be 36 bytes or more. A WCB leaves that to the check at the end.
 
 The marker comes on top of these, and so do the two refusals of BEGIN for a show and for a trial.

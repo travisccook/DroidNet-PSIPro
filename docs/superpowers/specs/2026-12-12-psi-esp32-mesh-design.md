@@ -180,7 +180,7 @@ The board does the receiving side, as `WCB_OTA.cpp` (7.1.2) does:
 - The panel is dark during an update, and shows and modes wait until it ends.
 
 After the restart the new image must hear another mesh node **within 30 seconds**, as on the HoloLifter. If it does not,
-or if it crashes, the board goes back to the previous image by itself. So a WCB must be on and in range.
+or if it crashes before that, the board goes back to the previous image by itself. So a WCB must be on and in range.
 
 A 1 MB image is about 5,500 packets. At the pace the WCB's USB port allows that is roughly 2 to 3 minutes, to be
 measured.

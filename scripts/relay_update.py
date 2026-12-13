@@ -335,8 +335,9 @@ class Updater:
             raise NotKnown(f"board {self.board} runs {info.version} from slot {info.slot}, but which slot it ran from "
                            "before was never seen.")
         if info.slot == before.slot:
-            raise Failed(f"the board went back to {info.version}: the new firmware crashed, or heard no WCB within "
-                         "30 s.")
+            # It answered #PSI before, so it had heard the mesh.
+            raise Failed(f"the board went back to {info.version}: the new firmware crashed or lost power before it was "
+                         "confirmed, or the flash did not take the confirmation and the board restarted.")
         if info.version.encode("ascii", "replace") not in self.image:
             raise NotKnown(f"the board switched to slot {info.slot}, but says {info.version}, which is not in this "
                            "image.")
