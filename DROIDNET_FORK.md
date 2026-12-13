@@ -410,5 +410,5 @@ image that rolls back.
    the fork really is additive), then a live `!P*A` cue, then a seeded clock, then a pushed score,
    then the limits (full-field white at the ceiling on the supply in use), then the I2C image.
 3. Only then anywhere near a droid.
-4. The ESP32 board by `docs/BENCH_ESP32.md`, first of all whether the PSI feeds 5 V to RAW. Then the first release image.
+4. The ESP32 board by `docs/BENCH_ESP32.md`, first of all the 5 V at the PSI's +5 header pin. Then the first release image.
 5. The update feature in DroidNet Signal Booster, from `docs/MESH_UPDATES.md`.

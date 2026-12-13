@@ -51,25 +51,26 @@ Two images are maintained from here on:
 
 Adafruit QT Py ESP32-S3: **#5426** (8 MB flash) or **#5700** (4 MB flash, 2 MB PSRAM). Same size and pins.
 
-| PSI Pro socket | QT Py pin | GPIO |
+| PSI Pro | QT Py pin | GPIO |
 | --- | --- | --- |
-| RAW | 5V through a Schottky diode, or the BAT pad (below) | - |
-| GND, beside RAW | GND | - |
-| 4 (LED data) | TX | 5 |
+| A +5 pin of the SERIAL or I2C header, by a wire | 5V through a Schottky diode, or the BAT pad (below) | - |
+| Socket: GND, beside RAW | GND | - |
+| Socket: 4 (LED data) | TX | 5 |
 
 No other header pin is fitted. A2, A3, 3V and MO would land on ground, ground, reset and VCC.
 
 - **Open, 2026-12-12:** the 5 V can go to the BAT pad on the back instead, which has a diode on the board. The owner
   decides with the board in hand. Both ways are in `docs/ESP32_SETUP.md`.
-- **Added after the Task 8 review, 2026-12-12:** a Schottky diode of 1 A or more (a 1N5817, for example) in the wire from RAW
-  or VCC to the 5V pin, band toward the QT Py, because that pin is also USB's 5 V output and would otherwise feed the
+- **Added after the Task 8 review, 2026-12-12:** a Schottky diode of 1 A or more (a 1N5817, for example) in the 5 V wire
+  to the 5V pin, band toward the QT Py, because that pin is also USB's 5 V output and would otherwise feed the
   PSI and the droid's 5 V wiring. This is Adafruit's instruction, not tested here. The jumper on the QT Py's back stays
   open.
-- **Open until measured:** whether the PSI feeds 5 V to RAW or only to VCC. If only VCC, one wire runs from the VCC
-  socket pin, through the diode, to the QT Py's 5V pin. The firmware is the same either way.
+- **Changed 2026-12-12:** the 5 V comes by a wire from a +5 pin of the PSI's SERIAL or I2C header, not from RAW. The first
+  draft of the PSI's back board joins +5 to VCC and shows nothing on RAW (MaxStang's build log on astromech.net, post
+  539528). The boards that were sold were not checked. The firmware is the same either way.
 - LED data is 3.3 V into 5 V LEDs, slightly under the WS2812 spec. If the bench shows flicker, add a level shifter
   (SN74LV1T34 or 74AHCT1G125) in the data line.
-- The QT Py has no mounting holes and only three pins hold it, so it needs a clip, tape or extra unused pins.
+- The QT Py has no mounting holes and only two pins hold it, so it needs a clip, tape or extra unused pins.
 
 ## Code structure
 
