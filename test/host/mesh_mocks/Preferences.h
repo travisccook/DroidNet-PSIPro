@@ -6,7 +6,7 @@
 //   * with g_prefs_full set every put fails, as on a full or worn-out flash;
 //   * the store outlives the instances, per namespace (as flash does); g_prefs_reset() is a factory-fresh chip.
 // g_prefs_writes counts every write that reached the store (put and remove), so a test can show that a write of
-// the value already stored never happens.
+// the value already stored never happens. g_prefs_reads counts the gets, so a test can show that a frame makes none.
 // Part of the DroidNet PSI Pro fork. Copyright (c) 2026 Travis Cook. SPDX-License-Identifier: MIT
 #pragma once
 #include <stdint.h>
@@ -34,7 +34,7 @@ struct String {
 struct PrefsEntry { char type; uint32_t num; std::string str; };   // type: 'u' unsigned, 'b' bool, 's' string
 inline std::map<std::string, std::map<std::string, PrefsEntry>> g_prefs_store;
 inline std::set<std::string> g_prefs_namespaces;   // namespaces that exist (created by a writable begin)
-inline unsigned g_prefs_writes = 0;
+inline unsigned g_prefs_writes = 0, g_prefs_reads = 0;
 inline bool g_prefs_full = false;
 inline void g_prefs_reset() { g_prefs_full = false; g_prefs_store.clear(); g_prefs_namespaces.clear(); g_prefs_writes = 0; }
 
@@ -42,6 +42,7 @@ class Preferences {
   std::string ns_;
   bool begun_ = false, ro_ = false;
   const PrefsEntry* find(const char* key, char type) const {
+    g_prefs_reads++;
     if (!begun_ || !key) return nullptr;
     auto n = g_prefs_store.find(ns_);
     if (n == g_prefs_store.end()) return nullptr;

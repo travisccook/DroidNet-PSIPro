@@ -652,6 +652,7 @@ if [ -n "$PIO" ] && esp32_installed; then
   touch ../../.pio/build/PSIPro-qtpys3/firmware.bin
   ./esp32_checks.sh
   "$T/psi_update_core" ../../.pio/build/PSIPro-qtpys3/firmware.bin
+  "$T/psi_update_core" ../../.pio/build/PSIPro-qtpys3/firmware.factory.bin refused
 else
   echo "SKIP: needs PlatformIO and the ESP32 platform $ESP32_PLATFORM: pio pkg install -e PSIPro-qtpys3"
 fi

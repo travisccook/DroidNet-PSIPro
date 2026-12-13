@@ -25,11 +25,26 @@ struct PsiHooks {              // all of them set
   const char* fw; const char* slot;
 };
 
-static nodecfg::NodeConfig* g_node = nullptr;   // null until psiNodeInit(): mesh and console lines do nothing
+static nodecfg::NodeConfig* g_node = nullptr;   // what is saved. Null until psiNodeInit(): mesh and console lines do nothing
+static nodecfg::NodeConfig g_running;           // what this start runs with: a saved change waits for the next one
+static bool g_runningFront = true;              // the role in the advert's tags, which wait too
 static PsiHooks g_nodeHooks;
 
 // `c` holds the loaded settings and must live as long as the firmware: the console commands change it.
-inline void psiNodeInit(nodecfg::NodeConfig& c, const PsiHooks& h) { g_node = &c; g_nodeHooks = h; }
+inline void psiNodeInit(nodecfg::NodeConfig& c, const PsiHooks& h) {
+  g_node = &c;
+  g_nodeHooks = h;
+  g_running = c;
+  g_runningFront = psiRoleFront();
+}
+
+// True while a saved change waits for a restart.
+inline bool psiNodeWaits() {
+  const nodecfg::NodeConfig &a = *g_node, &b = g_running;
+  return a.id != b.id || strcmp(a.alias, b.alias) != 0 || a.floorQ != b.floorQ || a.channel != b.channel ||
+         a.oct2 != b.oct2 || a.oct3 != b.oct3 || a.checksum != b.checksum || strcmp(a.password, b.password) != 0 ||
+         psiRoleFront() != g_runningFront;
+}
 
 inline const char* psiDefaultName(bool front) { return front ? "PSIFront" : "PSIRear"; }
 
@@ -68,8 +83,10 @@ inline bool psiNodeMeshLine(uint8_t sender, const char* line) {
     nodecfg::ZCmd z;
     snprintf(hl, sizeof hl, "#HL%s", line + 3);
     if (nodecfg::parseZ(hl, z) && z.type == nodecfg::ZType::QUERY) {
-      snprintf(out, sizeof out, ";S0#PS:NODE id=%u name=%s role=%s ch=%u q=%u", (unsigned)g_node->id, g_node->alias,
-               psiRoleFront() ? "front" : "rear", (unsigned)g_node->channel, (unsigned)g_node->floorQ);
+      // What the board answers to now, not what is saved for the next start.
+      snprintf(out, sizeof out, ";S0#PS:NODE id=%u name=%s role=%s ch=%u q=%u%s", (unsigned)g_running.id, g_running.alias,
+               psiRoleFront() ? "front" : "rear", (unsigned)g_running.channel, (unsigned)g_running.floorQ,
+               psiNodeWaits() ? " waiting=restart" : "");
       refused = nullptr;
     } else {
       refused = "only #PSZQ here, the node settings are USB only";
@@ -111,7 +128,15 @@ inline void psiConsoleShow() {
   psiSay(out);
   snprintf(out, sizeof out, "  lost: lines=%u answers=%u", (unsigned)meshQueue.dropped(), (unsigned)meshRepliesLost);
   psiSay(out);
-  psiSay("  (changes to these, except the role, apply after: mesh restart)");
+  if (!psiNodeWaits()) {
+    psiSay("  (changes to these, except the role, apply after: mesh restart)");
+  } else if (meshSend) {
+    snprintf(out, sizeof out, "  WAITING for mesh restart. Until then it runs as id=%u name=%s", (unsigned)g_running.id,
+             g_running.alias);
+    psiSay(out);
+  } else {
+    psiSay("  WAITING for mesh restart");
+  }
 }
 
 // True when `word` is one of the space-separated words of `list`.

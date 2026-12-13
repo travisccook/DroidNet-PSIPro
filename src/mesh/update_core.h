@@ -11,6 +11,8 @@
 // Where this is stricter than a WCB:
 //   - an update belongs to the relay that began it as well as to its number, and only that relay can end or abort it;
 //   - a length over 192 ends the update; a WCB cuts it to 192 and writes that;
+//   - the first piece has to show an app image (firmware.factory.bin starts with the bootloader and holds the marker
+//     too), so it has to be 36 bytes or more; every relay sends 192;
 //   - END needs the marker: the chip number alone would let the Flthy's image in;
 //   - a packet that names no one who could be answered (a source outside 1-20, or this board) is ignored.
 // Part of the DroidNet PSI Pro fork. Copyright (c) 2026 Travis Cook. SPDX-License-Identifier: MIT
@@ -22,6 +24,8 @@
 
 static const uint8_t OTA_BEGIN = 20, OTA_DATA = 21, OTA_ACK = 22, OTA_END = 23, OTA_ABORT = 24;
 static const uint8_t OTA_CHIP_ESP32S3 = 1;
+static const uint32_t APP_DESCRIPTOR = 0xABCD5432;      // an app image has this at offset 32, little endian
+static const uint8_t APP_DESCRIPTOR_AT = 32;
 static const uint32_t UPDATE_SILENCE_MS = 30000;        // longer than this without a packet ends the update
 
 struct __attribute__((packed)) OtaCtrl {                // BEGIN, END, ABORT, and the answer (ACK)
@@ -74,7 +78,9 @@ struct FlashHooks {                                     // all of them set, all 
   bool (*finish)();                                     // checks the image and switches the boot slot
   void (*abort)();
   void (*ack)(uint8_t relay, const OtaCtrl&);
-  bool (*mayStart)();                                   // no show armed, not on trial
+  const char* (*blocked)();                             // null: an update may start. Else why not
+  void (*say)(const char* why);                         // a refusal, for the USB port: its answer has no reason in it
+  void (*pause)(uint32_t ms);
   void (*restart)();
 };
 
@@ -145,9 +151,11 @@ class UpdateReceiver {
     if (p.ctrl.type == OTA_BEGIN) {
       if (_active) stop();                              // the sender starts again
       const uint32_t size = p.ctrl.imageSize;
-      _active = p.ctrl.chip == OTA_CHIP_ESP32S3 && size > 0 && size <= _flash.slotSize() && _flash.mayStart() &&
-                _flash.begin(size);
-      if (_active) {
+      const char* why = refusal(p.ctrl);
+      _active = !why;
+      if (why) {
+        _flash.say(why);
+      } else {
         _relay = relay; _session = session; _size = size;
         _written = 0; _heardMs = now;
         _marker.reset();
@@ -156,7 +164,12 @@ class UpdateReceiver {
     } else if (p.ctrl.type == OTA_END) {
       const bool good = isOurs(relay, session) && end();
       answer(relay, session, good);
-      if (good) _flash.restart();
+      if (good) {
+        // After the restart nobody can ask for the answer again: END gets a refusal then. The relay passes each one on
+        // as the same line, and a sender takes the first.
+        for (uint8_t n = 0; n < 3; n++) { _flash.pause(80); answer(relay, session, true); }
+        _flash.restart();
+      }
     } else {                                            // ABORT of one that is not running: done already
       if (isOurs(relay, session)) stop();
       answer(relay, session, true, 0);
@@ -165,10 +178,30 @@ class UpdateReceiver {
 
   bool isOurs(uint8_t relay, uint16_t session) const { return _active && relay == _relay && session == _session; }
 
+  // Why this BEGIN is refused. Null: it is not, and the flash is open.
+  const char* refusal(const OtaCtrl& c) {
+    if (c.chip != OTA_CHIP_ESP32S3) return "the image is not for an ESP32-S3";
+    if (c.imageSize == 0 || c.imageSize > _flash.slotSize()) return "the image is empty or too big for its slot";
+    if (const char* why = _flash.blocked()) return why;
+    return _flash.begin(c.imageSize) ? nullptr : "flash error";
+  }
+
+  static bool startsAnApp(const OtaData& d) {
+    if (d.len < APP_DESCRIPTOR_AT + 4) return false;
+    uint32_t found = 0;
+    for (uint8_t i = 0; i < 4; i++) found |= (uint32_t)d.data[APP_DESCRIPTOR_AT + i] << (8 * i);
+    return found == APP_DESCRIPTOR;
+  }
+
   // Writes the piece that is next. Any other is a repeat, or one after a loss: the answer says where to go on.
   void take(const OtaData& d) {
     if (d.len > sizeof d.data) { stop(); return; }
     if (d.offset != _written || d.len == 0) return;
+    if (_written == 0 && !startsAnApp(d)) {
+      _flash.say("this is not an app image (firmware.factory.bin is for USB)");
+      stop();
+      return;
+    }
     if (d.len > _size - _written || !_flash.write(d.data, d.len)) { stop(); return; }
     _marker.feed(d.data, d.len);
     _written += d.len;

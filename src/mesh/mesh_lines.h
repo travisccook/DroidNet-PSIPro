@@ -51,11 +51,20 @@ inline void psiRunLine(uint8_t sender, const char* line) {
   parseCommand(cmdString);
 }
 
+// Whose lines were taken from the queue: bit n for number n, 1-20. Loop task only. WCB_Client hands a line over only
+// with this mesh's password and from a MAC of this mesh, so one is proof of another board, as a heartbeat is (the trial
+// of a new image, src/esp32/mesh_glue.h). It does not check a sender outside 1-20. A line typed on USB never comes here.
+static uint32_t g_linesFrom = 0;
+// True when one came from another number than `me` (1-19).
+inline bool meshLineFromOther(uint8_t me) { return (g_linesFrom & ~(1UL << me)) != 0; }
+
 // Every pass of loop(): at most one line, so a burst never holds up a frame.
 inline void meshLinesTick() {
   char line[CMD_MAX_LENGTH];
   uint8_t sender;
-  if (meshQueue.pop(line, &sender) && !psiNodeMeshLine(sender, line)) psiRunLine(sender, line);
+  if (!meshQueue.pop(line, &sender)) return;
+  if (sender >= 1 && sender <= 20) g_linesFrom |= 1UL << sender;
+  if (!psiNodeMeshLine(sender, line)) psiRunLine(sender, line);
 }
 
 // `target` is a WCB's number, or 0 for the USB console. Never a broadcast.

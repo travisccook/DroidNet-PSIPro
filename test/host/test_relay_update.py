@@ -63,7 +63,7 @@ class Board:
         self.other = None                          # the previous firmware, while the new one is on trial
         self.armed = self.trial = False
         self.up = True
-        self.hears_mesh = True                     # false: no heartbeat reaches it, so a trial fails
+        self.hears_mesh = True                     # false: its new firmware crashes in the trial
         self.restarts = 0
         self.refuse_end = False
         self.image = None                          # a whole one that was taken
@@ -405,6 +405,19 @@ class RelayUpdate(unittest.TestCase):
         for cause in ("a show", "trial", "too big", "ESP32-S3", "flash"):
             self.assertIn(cause, said[said.index("refused to start"):])
         self.assertLessEqual(port.board.begins, 3)
+
+    def test_the_wcb_learns_the_board_after_the_first_line(self):
+        """It was no target for the first #PSI and is one for the idle line: that one was sent."""
+        port = FakePort(knows_board=False)
+        port.board.armed = True
+
+        def hook(line):
+            port.knows_board = len(port.sent(";w")) > 1
+        port.on_line = hook
+        self.assertEqual(self.go(port), ru.DONE, self.text.getvalue())
+        said = self.text.getvalue()
+        self.assertNotIn("could not be sent", said)
+        self.assertIn("Sent M:v=idle", said)
 
     def test_no_board_there(self):
         port = FakePort()

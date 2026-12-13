@@ -3,6 +3,7 @@
 //   test_update_core                  the tests
 //   test_update_core <firmware.bin>   sends that image through the receiver: it must be accepted. This is how a board
 //                                     that runs this firmware would judge it.
+//   test_update_core <factory.bin> refused     the same, and it must be refused at its first piece
 // Part of the DroidNet PSI Pro fork. Copyright (c) 2026 Travis Cook. SPDX-License-Identifier: MIT
 #include "../../src/mesh/update_core.h"
 #include <cstdio>
@@ -25,7 +26,10 @@ struct FakeFlash {
   std::string calls;                                    // "begin write write finish ack restart ..."
   Bytes slot;
   std::vector<Ack> acks;
-  bool open = false, beginOk = true, writeOk = true, finishOk = true, mayStart = true;
+  bool open = false, beginOk = true, writeOk = true, finishOk = true;
+  const char* blocked = nullptr;                        // why no update may start now
+  std::string said;                                     // "reason|reason|"
+  uint32_t paused = 0;
   int count(const char* what) const {
     int n = 0;
     for (size_t at = 0; (at = calls.find(std::string(what) + " ", at)) != std::string::npos; at++) n++;
@@ -45,9 +49,11 @@ static bool doWrite(const uint8_t* p, uint16_t n) {
 static bool doFinish() { did("finish"); CHECK(F.open); F.open = false; return F.finishOk; }
 static void doAbort() { did("abort"); CHECK(F.open); F.open = false; }
 static void doAck(uint8_t to, const OtaCtrl& c) { did("ack"); F.acks.push_back({to, c}); }
-static bool mayStart() { return F.mayStart; }
+static const char* blocked() { return F.blocked; }
+static void say(const char* why) { F.said += why; F.said += '|'; }
+static void doPause(uint32_t ms) { did("pause"); F.paused += ms; }
 static void doRestart() { did("restart"); }
-static const FlashHooks HOOKS = {slotSize, doBegin, doWrite, doFinish, doAbort, doAck, mayStart, doRestart};
+static const FlashHooks HOOKS = {slotSize, doBegin, doWrite, doFinish, doAbort, doAck, blocked, say, doPause, doRestart};
 
 static UpdateReceiver U;
 static uint32_t g_now;
@@ -71,12 +77,13 @@ static OtaData piece(const Bytes& image, uint32_t offset, uint16_t session, uint
   return d;
 }
 template <class P> static bool push(const P& p) { return U.push((const uint8_t*)&p, (int)sizeof p); }
-// Delivers one packet and gives the board a pass. True: it was answered, once.
+// Delivers one packet and gives the board a pass. True: it was answered, once; or four times, when a restart follows.
 template <class P> static bool sent(const P& p) {
   const size_t before = F.acks.size();
+  const int restarts = F.count("restart");
   push(p);
   U.tick(++g_now);
-  return F.acks.size() == before + 1;
+  return F.acks.size() == before + (F.count("restart") > restarts ? 4 : 1);
 }
 // The last answer is this one, and is addressed as an answer is.
 static bool answered(uint8_t status, uint32_t position, uint16_t session, uint8_t relay = RELAY) {
@@ -92,6 +99,8 @@ static Bytes image(size_t size, const std::string& marker = MARK, size_t at = 50
   Bytes b(size);
   for (size_t i = 0; i < size; i++) b[i] = (uint8_t)(i * 31 + i / 256);
   b[0] = 0xE9;
+  const uint8_t app[4] = {0x32, 0x54, 0xCD, 0xAB};      // the app descriptor starts with this
+  if (size >= 36) memcpy(&b[32], app, 4);
   if (!marker.empty()) memcpy(&b[at], marker.data(), marker.size());
   return b;
 }
@@ -126,7 +135,11 @@ static void test_whole_image() {
   CHECK(F.count("finish") == 0);
   CHECK(sent(ctrl(23, 77)) && answered(0, 0, 77));      // the session is over: the position is 0, as a WCB answers
   CHECK(F.slot == b && F.count("begin") == 1 && F.count("finish") == 1 && F.count("abort") == 0);
-  const std::string tail = "finish ack restart ";       // the answer goes out before the restart
+  // The answer goes out before the restart, and three times more: a lost one would read as a failure.
+  const std::string tail = "finish ack pause ack pause ack pause ack restart ";
+  CHECK(F.paused == 3 * 80);
+  for (size_t i = F.acks.size() - 4; i < F.acks.size(); i++)
+    CHECK(F.acks[i].to == RELAY && memcmp(&F.acks[i].c, &F.acks.back().c, sizeof(OtaCtrl)) == 0);
   CHECK(F.calls.size() > tail.size() && F.calls.compare(F.calls.size() - tail.size(), tail.size(), tail) == 0);
   CHECK(!U.active());
   // The answer's other fields are zero, the password's unused bytes too.
@@ -158,18 +171,23 @@ static void test_lost_and_repeated() {
 static void test_begin_refused() {
   OtaCtrl esp32 = ctrl(20, 9, 10000);
   esp32.chip = 0;
+  // Each says why, once, and not before tick(): push() is the Wi-Fi task.
   for (const OtaCtrl& c : {esp32, ctrl(20, 9, 0), ctrl(20, 9, SLOT + 1), ctrl(20, 9, 0xFFFFFFFF)}) {
     fresh();
-    CHECK(sent(c) && answered(1, 0, 9) && F.count("begin") == 0 && untouched());
+    CHECK(push(c) && F.said.empty());
+    U.tick(++g_now);
+    CHECK(F.acks.size() == 1 && answered(1, 0, 9) && F.count("begin") == 0 && untouched());
+    CHECK(F.said == (c.chip ? "the image is empty or too big for its slot|" : "the image is not for an ESP32-S3|"));
   }
   fresh();                                              // a show is armed, or the firmware is on trial
-  F.mayStart = false;
-  CHECK(sent(ctrl(20, 9, 10000)) && answered(1, 0, 9) && F.count("begin") == 0 && untouched());
+  F.blocked = "not now";
+  CHECK(sent(ctrl(20, 9, 10000)) && answered(1, 0, 9) && F.count("begin") == 0 && untouched() && F.said == "not now|");
   fresh();                                              // the flash says no
   F.beginOk = false;
   CHECK(sent(ctrl(20, 9, 10000)) && answered(1, 0, 9) && !U.active() && F.count("abort") == 0);
+  CHECK(F.said == "flash error|");
   fresh();                                              // as big as the slot is not too big
-  CHECK(sent(ctrl(20, 9, SLOT)) && answered(0, 0, 9) && U.active());
+  CHECK(sent(ctrl(20, 9, SLOT)) && answered(0, 0, 9) && U.active() && F.said.empty());
 }
 
 static void test_not_ours() {
@@ -251,6 +269,51 @@ static void test_end_refused() {
 
   fresh();                                              // nothing was started
   CHECK(sent(ctrl(23, 4)) && answered(1, 0, 4) && F.calls == "ack ");
+}
+
+// The first piece has to show an app image: firmware.factory.bin holds the same marker, after the bootloader.
+static void test_not_an_app() {
+  Bytes factory = image(10000);
+  const Bytes app = factory;
+  memset(&factory[32], 0, 4);
+  factory[32] = 0x50;                                   // the bootloader's own descriptor
+  for (size_t k = 0; k < 5; k++) {                      // that, and each of the four bytes wrong by one bit
+    fresh();
+    Bytes b = k ? app : factory;
+    if (k) b[31 + k] ^= 1;
+    begin(b, 4);
+    CHECK(sent(piece(b, 0, 4)) && answered(1, 0, 4));
+    CHECK(F.count("write") == 0 && F.count("abort") == 1 && untouched());
+    CHECK(F.said == "this is not an app image (firmware.factory.bin is for USB)|");
+    CHECK(sent(piece(b, 192, 4)) && answered(1, 0, 4));   // it stays over, and END does not help
+    CHECK(sent(ctrl(23, 4)) && answered(1, 0, 4) && F.count("finish") == 0 && F.count("write") == 0);
+  }
+  // A first piece that ends before those bytes do cannot show it. No relay sends one: refused too, or the check could be
+  // walked around. 36 bytes are enough, and so is a repeated first piece with nothing in it.
+  for (uint16_t len : {1, 32, 35, 36}) {
+    fresh();
+    begin(app, 4);
+    OtaData d = piece(app, 0, 4);
+    d.len = 0;
+    CHECK(sent(d) && answered(0, 0, 4));
+    d.len = len;
+    memset(d.data + len, 0, sizeof d.data - len);
+    if (len < 36) memcpy(d.data + 32, &app[32], 4);     // what is past the length does not count
+    CHECK(sent(d) && (len < 36 ? answered(1, 0, 4) && untouched() : answered(0, 36, 4) && U.active()));
+    CHECK(F.count("write") == (len < 36 ? 0 : 1));
+  }
+  // An image that is all in one short piece, with the marker and nothing else.
+  fresh();
+  const Bytes tiny(MARK.begin(), MARK.end());
+  begin(tiny, 4);
+  CHECK(sent(piece(tiny, 0, 4)) && answered(1, 0, 4) && untouched());
+  // Only the first piece is looked at: the same place in a later one is code.
+  fresh();
+  Bytes later = app;
+  memset(&later[192 + 32], 0, 4);
+  begin(later, 4);
+  sendFrom(later, 0, 4);
+  CHECK(sent(ctrl(23, 4)) && answered(0, 0, 4));
 }
 
 static void test_too_much() {
@@ -425,7 +488,7 @@ static void test_marker() {
   }
 }
 
-static int sendFile(const char* path) {
+static int sendFile(const char* path, bool take) {
   FILE* f = fopen(path, "rb");
   if (!f) { printf("FAIL: cannot read %s\n", path); return 1; }
   Bytes b;
@@ -434,6 +497,11 @@ static int sendFile(const char* path) {
   fclose(f);
   fresh();
   begin(b, 1);
+  if (!take) {
+    CHECK(sent(piece(b, 0, 1)) && answered(1, 0, 1) && F.count("write") == 0 && untouched());
+    printf(g_fail ? "FAIL: the update receiver does not refuse %s\n" : "      and refuses %s\n", path);
+    return g_fail ? 1 : 0;
+  }
   sendFrom(b, 0, 1);
   CHECK(sent(ctrl(23, 1)) && answered(0, 0, 1) && F.slot == b && F.count("restart") == 1);
   if (g_fail) printf("FAIL: the update receiver refuses %s\n", path);
@@ -442,13 +510,14 @@ static int sendFile(const char* path) {
 }
 
 int main(int argc, char** argv) {
-  if (argc > 1) return sendFile(argv[1]);
+  if (argc > 1) return sendFile(argv[1], argc < 3);
   test_layout();
   test_whole_image();
   test_lost_and_repeated();
   test_begin_refused();
   test_not_ours();
   test_end_refused();
+  test_not_an_app();
   test_too_much();
   test_write_fails();
   test_other_sessions();

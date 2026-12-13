@@ -79,6 +79,10 @@ static void test_mesh() {
   CHECK(g_wcb->channelMoveCb && g_wcb->channelMoveCb(9) == false);
   nodeStoreLoad(again);
   CHECK(again.channel == 9 && cfg.channel == 9 && again.id == 5);
+  // The board is on 9 already, so this is not a change that waits for a restart.
+  g_wcb->deliver(3, "#PSZQ");
+  meshLinesTick();
+  CHECK(has(g_wcb->sent.back().text, " ch=9 ") && !has(g_wcb->sent.back().text, "waiting"));
   g_prefs_full = true;
   CHECK(g_wcb->channelMoveCb(3) == false && cfg.channel == 9);
   g_prefs_full = false;
@@ -88,13 +92,18 @@ static void test_mesh() {
   mockStationStarted();
   CHECK(g_wifi_ps == WIFI_PS_NONE);
 
-  // Another node: not this board's own number, and not one the library keeps no watch on (20, the controller, is one
-  // as long as the special peer is off). Once heard stays heard.
+  // Another node by its heartbeat: not this board's own number, and not one the library keeps no watch on (20, the
+  // controller, is one as long as the special peer is off). Once heard stays heard. After a new start: the line above
+  // has counted already.
+  CHECK(meshHeardPeer());
+  delete g_wcb;
+  meshBegin(cfg);
   CHECK(!meshHeardPeer());
   g_wcb->heartbeat(5);
   CHECK(!meshHeardPeer());
   typed("mesh id 4\n");                                 // saved for the next start: this one still runs as 5
   CHECK(!meshHeardPeer());
+  CHECK(has(typed("mesh\n"), "WAITING for mesh restart. Until then it runs as id=5 name=PSIFront"));
   g_wcb->heartbeat(20); g_wcb->heartbeat(9);
   CHECK(!meshHeardPeer());
   g_wcb->learned[9 - 1] = true;
@@ -172,6 +181,8 @@ static int status() {
 }
 static std::vector<uint8_t> image() {
   std::vector<uint8_t> b(3000, 0xE9);
+  const uint8_t app[4] = {0x32, 0x54, 0xCD, 0xAB};      // the app descriptor's first bytes
+  memcpy(&b[32], app, 4);
   memcpy(&b[1000], "DROIDNET-IMAGE:PSI:qtpys3", 25);
   return b;
 }
@@ -264,9 +275,11 @@ static void test_update() {
   g_wcb->deliver(2, "!PFM:v=show");
   passes(5);
   CHECK(contractShowArmed());
+  said();
   fromRelay(ctrl(20, 3000));
   passes(1);
   CHECK(status() == 1 && g_ota.calls.empty() && !meshUpdating());
+  CHECK(said() == "update: refused, a show is armed: send M:v=idle first\n");
   g_wcb->deliver(2, "!PFM:v=idle");
   passes(5);
 
@@ -293,18 +306,31 @@ static void test_update() {
     memset(&d, 0, sizeof d);
     strcpy(d.pw, "test-only");
     d.type = 21; d.target = 5; d.source = 2; d.session = 300; d.len = 192;
+    memcpy(d.data, &b[0], 192);
     fromRelay(d);
   }
   passes(1);
   CHECK(status() == 1 && g_ota.calls == "begin write abort " && !meshUpdating());
   g_ota.write = ESP_OK;
   g_ota.begin = ESP_FAIL;
+  said();
   fromRelay(ctrl(20, 3000));
   passes(1);
   CHECK(status() == 1 && !meshUpdating() && !g_ota.open);
+  CHECK(said() == "update: begin failed (ESP_FAIL)\nupdate: refused, flash error\n");
   g_ota.begin = ESP_OK;
+  // Another chip, and a size that does not fit: refused with the reason on the USB port.
+  OtaCtrl other = ctrl(20, 3000);
+  other.chip = 0;
+  fromRelay(other);
+  passes(1);
+  CHECK(status() == 1 && said() == "update: refused, the image is not for an ESP32-S3\n");
+  fromRelay(ctrl(20, g_spare_slot.size + 1));
+  passes(1);
+  CHECK(status() == 1 && said() == "update: refused, the image is empty or too big for its slot\n");
 
-  // The whole of it: into the spare slot, checked, switched, answered, and 300 ms for the answer to go out.
+  // The whole of it: into the spare slot, checked, switched, and answered four times, as one lost answer would read as
+  // a failure. The last one has 150 ms to go out.
   g_ota.calls.clear();
   fromRelay(ctrl(20, 3000));
   passes(1);
@@ -312,9 +338,13 @@ static void test_update() {
   CHECK(g_ota.boot == &g_running_slot);
   fromRelay(ctrl(23));
   const uint32_t before = g_mock_millis;
+  const size_t answers = g_wcb->sentRaw.size();
   passes(1);
   CHECK(status() == 0 && g_ota.calls == "begin write end boot " && g_ota.flash == b && g_ota.boot == &g_spare_slot);
-  CHECK(ESP.restarts == 1 && ESP.atMs >= before + 300);
+  CHECK(ESP.restarts == 1 && ESP.atMs >= before + 3 * 80 + 150);
+  CHECK(g_wcb->sentRaw.size() == answers + 4);
+  for (size_t i = answers + 1; i < g_wcb->sentRaw.size(); i++)
+    CHECK(g_wcb->sentRaw[i].target == 2 && g_wcb->sentRaw[i].data == g_wcb->sentRaw[answers].data);
 
   CHECK(!g_ota.badHandle && !g_wrong_place);
   g_frame_hook = nullptr;
@@ -326,13 +356,12 @@ static void test_trial() {
   CHECK(boardOnTrial() && has(said(), "on trial"));
   passes(10);
   CHECK(g_ota.calls.empty());
-  g_wcb->deliver(2, "#PSR");
-  passes(2);
-  CHECK(ESP.restarts == 0 && g_wcb->sent.size() == 1 && has(g_wcb->sent[0].text, "on trial"));
   CHECK(has(typed("mesh restart\n"), "on trial") && ESP.restarts == 0);
+  said();
   fromRelay(ctrl(20, 3000));
   passes(1);
   CHECK(status() == 1 && g_ota.calls.empty() && boardOnTrial());
+  CHECK(said() == "update: refused, new firmware is on trial, try again in 30 s\n");
   g_wcb->heartbeat(5);                                  // its own number
   passes(1);
   CHECK(boardOnTrial());
@@ -344,6 +373,33 @@ static void test_trial() {
   fromRelay(ctrl(20, 3000));
   passes(1);
   CHECK(status() == 0);
+
+  // Or until a line comes from another number: the library has checked its password and where it came from. A sender that
+  // is not 1-20, this board's own number, a line typed on USB and the packets of an update do not count.
+  boot(ESP_OTA_IMG_PENDING_VERIFY);
+  for (uint8_t sender : {0, 5, 21, 32, 33, 34, 255}) g_wcb->deliver(sender, "4T5");
+  typed("4T5\n"); typed("!PFQ:r=0\n"); typed("mesh\n");
+  fromRelay(ctrl(20, 3000)); fromRelay(ctrl(23)); fromRelay(ctrl(24));
+  passes(50);
+  CHECK(boardOnTrial() && g_ota.calls.empty() && !meshHeardPeer());
+  typed("mesh id 4\n");                                 // for the next start: it still runs as 5
+  g_wcb->deliver(5, "4T5");
+  passes(2);
+  CHECK(boardOnTrial());
+  g_wcb->deliver(20, "!PRM:v=idle");                    // a controller, and a line this board does nothing with
+  CHECK(!meshHeardPeer() && !(g_linesFrom >> 20 & 1));        // the Wi-Fi task only queues it
+  passes(2);
+  CHECK(!boardOnTrial() && g_ota.calls == "valid " && !g_wcb->isOnline(20));
+  // #PSR as the first line heard is still refused, and the trial is over with it: the next one restarts the board.
+  boot(ESP_OTA_IMG_PENDING_VERIFY);
+  g_wcb->deliver(2, "#PSR");
+  passes(1);
+  CHECK(ESP.restarts == 0 && g_wcb->sent.size() == 1 && has(g_wcb->sent[0].text, "on trial"));
+  passes(1);
+  CHECK(!boardOnTrial());
+  g_wcb->deliver(2, "#PSR");
+  passes(1);
+  CHECK(ESP.restarts == 1);
 
   // Nobody heard for 30 s: back to the last image. The call does not return when it works; if it does, a restart does
   // the same, as the bootloader drops an image that was not confirmed.
@@ -373,12 +429,36 @@ static void test_trial() {
   passes(30000);
   CHECK(g_ota.calls == "rollback ");
 
-  // Confirming did not reach the flash: the next start would go back, so it is still on trial.
+  // Confirming did not reach the flash: the next start would go back, so it is still on trial. It tries again every 5 s,
+  // and says once that it failed.
   boot(ESP_OTA_IMG_PENDING_VERIFY);
   g_ota.valid = ESP_FAIL;
   g_wcb->heartbeat(3);
-  passes(40000);
-  CHECK(g_ota.calls == "valid " && boardOnTrial());
+  said();
+  passes(1);
+  CHECK(g_ota.calls == "valid " && boardOnTrial() && said() == "update: confirm failed (ESP_FAIL), trying again\n");
+  passes(4999);
+  CHECK(g_ota.calls == "valid ");
+  passes(1);
+  CHECK(g_ota.calls == "valid valid " && boardOnTrial());
+  passes(35000);                                        // far past the 30 s: it was heard, so it does not go back
+  CHECK(g_ota.calls == "valid valid valid valid valid valid valid valid valid " && said().empty());
+  g_wcb->deliver(2, "#PSR");
+  passes(1);
+  CHECK(ESP.restarts == 0 && boardOnTrial());
+  g_ota.calls.clear();
+  g_ota.valid = ESP_OK;
+  passes(5000);
+  CHECK(g_ota.calls == "valid " && !boardOnTrial() && said() == "update: new firmware confirmed\n");
+  passes(20000);
+  CHECK(g_ota.calls == "valid ");
+  // The next failure is said again: one trial, one line.
+  boot(ESP_OTA_IMG_PENDING_VERIFY);
+  g_ota.valid = ESP_FAIL;
+  g_wcb->heartbeat(3);
+  said();
+  passes(6000);
+  CHECK(said() == "update: confirm failed (ESP_FAIL), trying again\n" && g_ota.calls == "valid valid ");
 
   // Not a new image: flashed over USB, confirmed before, or no state at all.
   for (int k = 0; k < 3; k++) {

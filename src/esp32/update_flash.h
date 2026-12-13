@@ -45,24 +45,42 @@ static void flashAbort() { esp_ota_abort(g_spareHandle); }
 static maint::ValidityGate g_trial;
 static bool g_onTrial = false;
 static bool boardOnTrial() { return g_onTrial; }
+static bool g_proven = false;                           // the mesh was heard in time: it only has to be written down
+static bool g_confirmFailed = false;
+static uint32_t g_confirmMs = 0;                        // the last try
+static const uint32_t CONFIRM_RETRY_MS = 5000;
 
 // In setup().
 inline void trialBegin() {
   const esp_partition_t* slot = esp_ota_get_running_partition();
   esp_ota_img_states_t state = ESP_OTA_IMG_UNDEFINED;
+  g_proven = g_confirmFailed = false;
   g_onTrial = slot && esp_ota_get_state_partition(slot, &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY;
   g_trial.begin(g_onTrial, true, false, millis());      // the mesh is required, always
   if (g_onTrial) Serial.println("update: new firmware, on trial until another mesh node is heard (30 s)");
 }
 
+// Not confirmed in the flash is not confirmed: the next start would be the previous image. A failure is said once.
+static void trialConfirm(uint32_t now) {
+  const esp_err_t e = esp_ota_mark_app_valid_cancel_rollback();
+  g_onTrial = e != ESP_OK;
+  g_confirmMs = now;
+  if (!g_onTrial) {
+    Serial.println("update: new firmware confirmed");
+  } else if (!g_confirmFailed) {
+    g_confirmFailed = true;
+    Serial.printf("update: confirm failed (%s), trying again\n", esp_err_to_name(e));
+  }
+}
+
 // Every pass of loop().
 inline void trialTick(bool meshHeard) {
+  const uint32_t now = millis();
   if (meshHeard) g_trial.meshUp();
-  switch (g_trial.poll(millis())) {
+  switch (g_trial.poll(now)) {
     case maint::Verdict::VALID:
-      // Not confirmed in the flash is not confirmed: the next start would be the previous image.
-      g_onTrial = !flashDid("confirm", esp_ota_mark_app_valid_cancel_rollback());
-      if (!g_onTrial) Serial.println("update: new firmware confirmed");
+      g_proven = true;
+      trialConfirm(now);
       break;
     case maint::Verdict::INVALID:
       Serial.println("update: no mesh node heard, going back to the previous firmware");
@@ -71,6 +89,7 @@ inline void trialTick(bool meshHeard) {
       ESP.restart();                                    // the bootloader drops an image that was not confirmed
       break;
     case maint::Verdict::NONE:
+      if (g_proven && g_onTrial && now - g_confirmMs >= CONFIRM_RETRY_MS) trialConfirm(now);
       break;
   }
 }

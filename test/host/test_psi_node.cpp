@@ -168,11 +168,55 @@ int main() {
   fresh();
   CHECK(mesh(3, "#PSI") == ";S0#PS:INFO ver=abcdef0-dirty board=qtpys3 slot=app1");
   g_cfg.id = 5; g_cfg.channel = 6; g_cfg.floorQ = 4;
+  psiNodeInit(g_cfg, kHooks);
   CHECK(mesh(9, "#PSZQ") == ";S0#PS:NODE id=5 name=PSIFront role=front ch=6 q=4");
   psiSetRoleFront(false);
   g_cfg.id = 19; g_cfg.channel = 11; g_cfg.floorQ = 20; strcpy(g_cfg.alias, "ABCDEFGHIJKLMNOPQRSTUVWX");
+  psiNodeInit(g_cfg, kHooks);
   CHECK(mesh(2, "#PSZQ") == ";S0#PS:NODE id=19 name=ABCDEFGHIJKLMNOPQRSTUVWX role=rear ch=11 q=20");
-  CHECK(g_sent[0].text.size() <= 187);
+  type("mesh id 18");                                   // the longest there is: with a change that waits
+  CHECK(has(mesh(2, "#PSZQ"), " waiting=restart") && g_sent[0].text.size() <= 187);
+  type("mesh id 19");
+  g_saves = 0;
+
+  // A change that waits for a restart: #PSZQ has what the board runs with, "mesh" what is saved, and both say so.
+  {
+    static const char* const kNode = ";S0#PS:NODE id=5 name=PSIFront role=front ch=1 q=3";
+    const std::string waits = std::string(kNode) + " waiting=restart";
+    static const char* const kRuns = "  WAITING for mesh restart. Until then it runs as id=5 name=PSIFront\n";
+    fresh();
+    strcpy(g_cfg.password, "test-only"); g_cfg.id = 5;
+    psiNodeInit(g_cfg, kHooks);
+    CHECK(mesh(9, "#PSZQ") == kNode && !has(type("mesh"), "WAITING") && has(type("mesh"), "apply after: mesh restart"));
+    // Each setting by itself, there and back.
+    static const char* const kEach[][2] = {
+        {"mesh id 7", "mesh id 5"}, {"mesh name Bob", "mesh name PSIFront"}, {"mesh q 6", "mesh q 3"},
+        {"mesh ch 6", "mesh ch 1"}, {"mesh oct 01 00", "mesh oct 00 00"}, {"mesh oct 00 01", "mesh oct 00 00"},
+        {"mesh crc off", "mesh crc on"}, {"mesh pw other", "mesh pw test-only"}, {"mesh off", "mesh pw test-only"}};
+    for (const auto& e : kEach) {
+      type(e[0]);
+      CHECK(mesh(9, "#PSZQ") == waits && has(type("mesh"), kRuns));
+      type(e[1]);
+      CHECK(mesh(9, "#PSZQ") == kNode && !has(type("mesh"), "WAITING"));
+    }
+    type("mesh id 7");
+    CHECK(has(type("mesh"), "  id=7 name=PSIFront"));   // what is saved is shown too
+    type("mesh id 5");
+    // The role applies at once; the name and the tags of the advert wait, with a name of the owner's own the tags alone.
+    type("psi role rear");
+    CHECK(mesh(9, "#PSZQ") == ";S0#PS:NODE id=5 name=PSIFront role=rear ch=1 q=3 waiting=restart");
+    type("mesh name PSIFront");
+    CHECK(has(mesh(9, "#PSZQ"), " waiting=restart") && has(type("mesh"), kRuns));
+    type("psi role front");
+    CHECK(mesh(9, "#PSZQ") == kNode);
+    // Off the mesh it runs as nobody.
+    meshSend = nullptr;
+    type("mesh id 7");
+    CHECK(has(type("mesh"), "mesh: not started\n") && has(type("mesh"), "  WAITING for mesh restart\n"));
+    meshSend = sendByMesh;
+  }
+  fresh();
+  g_cfg.id = 19; g_cfg.channel = 11;
 
   // Everything else with the prefix is refused: no setting changes over the mesh.
   for (const char* bad : {"#PSZI5", "#PSZNfoo", "#PSZP1", "#PSZKS1=x", "#PSZKP1=secret123", "#PSZX1", "#PSZ", "#PSZQ1",

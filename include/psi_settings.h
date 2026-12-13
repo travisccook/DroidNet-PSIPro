@@ -24,14 +24,18 @@
 
 static Preferences psiPrefs;          // opened writable by psiSettingsBegin() and kept open
 static bool psiPrefsOpen = false;
+static bool psiFront = true;          // the role in the flash, read once: the colours ask for it on every frame
 
 static const char* psiSettingKey(int cell) {
   return cell == 0 ? "alwaysOn" : cell == 1 ? "extPot" : "intBright";
 }
 
-// Opens the namespace (creating it on a blank chip). Safe to call again.
+static void psiReadRole() { psiFront = psiPrefs.getBool("front", true); }
+
+// Opens the namespace (creating it on a blank chip) and reads the role. Safe to call again.
 inline void psiSettingsBegin() {
   if (!psiPrefsOpen) psiPrefsOpen = psiPrefs.begin("psi", false);
+  psiReadRole();
 }
 
 // A blank chip reads what the Pro Micro's PSI Pro defaults give: always on, the internal brightness, 20. A damaged
@@ -48,10 +52,11 @@ inline void psiSettingWrite(int cell, uint8_t value) {
   psiPrefs.putUChar(psiSettingKey(cell), value);
 }
 
-inline bool psiRoleFront() { return psiPrefs.getBool("front", true); }
+inline bool psiRoleFront() { return psiFront; }
+// What is read back counts, not what was asked for: psiRoleFront() stays the old role when the write fails.
 inline void psiSetRoleFront(bool front) {
-  if (psiPrefs.isKey("front") && psiRoleFront() == front) return;
-  psiPrefs.putBool("front", front);
+  if (!psiPrefs.isKey("front") || psiPrefs.getBool("front", true) != front) psiPrefs.putBool("front", front);
+  psiReadRole();
 }
 
 #endif  // PSI_MESH

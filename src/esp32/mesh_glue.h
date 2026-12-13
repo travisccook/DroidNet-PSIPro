@@ -20,7 +20,6 @@
 #endif
 
 static WCB_Client* g_wcb = nullptr;    // null while the mesh is off
-static uint8_t g_wcbId = 0;            // the number this start runs as: "mesh id" changes the next one
 
 static void meshOnCommand(uint8_t sender, const char* line) { meshPush(sender, line); }   // Wi-Fi task: nothing else
 static bool meshSendText(uint8_t target, const char* text) { return g_wcb->send(target, text); }
@@ -28,6 +27,7 @@ static bool meshSendText(uint8_t target, const char* text) { return g_wcb->send(
 // The mesh moves to another channel: the next start begins there. False: the library switches the radio itself.
 static bool meshOnChannelMove(uint8_t channel) {
   if (nodecfg::validChannel(channel)) {
+    g_running.channel = channel;
     nodecfg::NodeConfig next = *g_node;
     next.channel = channel;
     psiNodeSave(next);
@@ -48,10 +48,14 @@ static UpdateReceiver g_update;
 static void meshOnRaw(const uint8_t*, const uint8_t* data, int len) { g_update.push(data, len); }
 // One that is lost, or that the radio has no room for, is made good by the next packet's answer.
 static void updateAnswer(uint8_t relay, const OtaCtrl& a) { g_wcb->sendRawPacket(relay, (const uint8_t*)&a, sizeof a); }
-static bool updateMayStart() { return !boardOnTrial() && !contractShowArmed(); }
+static const char* updateBlocked() {
+  return boardOnTrial() ? PSI_ON_TRIAL : contractShowArmed() ? "a show is armed: send M:v=idle first" : nullptr;
+}
+static void updateRefused(const char* why) { Serial.printf("update: refused, %s\n", why); }
+static void updatePause(uint32_t ms) { delay(ms); }
 static void updateRestart() {
   Serial.println("update: complete, restarting");
-  delay(300);                                           // the answer is still on its way out
+  delay(150);                                           // the last answer is still on its way out
   ESP.restart();
 }
 // True while new firmware comes in: the panel is dark, and loop() draws nothing and runs no command.
@@ -65,6 +69,7 @@ inline void meshBegin(nodecfg::NodeConfig& c) {
   const PsiHooks hooks = {nodeStoreSave, boardRestart, boardOnTrial, WDP_FW, slot ? slot->label : "?"};
   psiNodeInit(c, hooks);
   g_meshHeard = false;
+  g_linesFrom = 0;
   trialBegin();
 #ifdef PSI_ROLLBACK_TEST
   // Bench only, [env:PSIPro-qtpys3-rollbacktest]: never on the mesh, so after an update it has to go back by itself.
@@ -75,7 +80,6 @@ inline void meshBegin(nodecfg::NodeConfig& c) {
     Serial.printf("mesh: off, it needs %s\n", blocker);
     return;
   }
-  g_wcbId = c.id;
   g_wcb = new WCB_Client(c.oct2, c.oct3, c.password, c.floorQ, c.id, meshOnCommand);
   char tags[49];                                        // as many as the library keeps
   psiTags(tags, sizeof tags);
@@ -84,7 +88,7 @@ inline void meshBegin(nodecfg::NodeConfig& c) {
   g_wcb->setChecksum(c.checksum);
   g_wcb->onChannelMove(meshOnChannelMove);
   const FlashHooks flash = {flashSlotSize, flashBegin, flashWrite, flashFinish, flashAbort,
-                            updateAnswer, updateMayStart, updateRestart};
+                            updateAnswer, updateBlocked, updateRefused, updatePause, updateRestart};
   g_update.init(c.password, c.id, flash);               // before begin(): packets may come from then on
   g_wcb->onRawPacket(meshOnRaw);
   // No modem sleep: a sleeping radio misses ESP-NOW frames. The core sets it again when the station has started, on its
@@ -111,12 +115,16 @@ inline void consoleTick() {
   Serial.setTxTimeoutMs(0);
 }
 
-// True from the first time any other node of this mesh was heard. The library takes a node as online only from a frame
-// with this mesh's password, and only one it keeps watch on: a number up to "mesh q", or one it has learned. A
-// controller at 20 is neither (enableSpecialPeer() would add it, but then a mesh without a controller has a member
-// missing for ever, and the library may leave the channel to look for it).
+// True from the first time any other node of this mesh was heard: a line from it was taken from the queue
+// (mesh_lines.h), or the library has it as online. That needs a heartbeat or a start-up announcement with this mesh's
+// password, and a node the library keeps watch on: a number up to "mesh q", or one it has learned. A controller at 20 is
+// neither, so only its lines count (enableSpecialPeer() would add it, but then a mesh without a controller has a member
+// missing for ever, and the library may leave the channel to look for it). The packets of an update never count.
 inline bool meshHeardPeer() {
-  for (uint8_t n = 1; n <= 20 && g_wcb && !g_meshHeard; n++) g_meshHeard = n != g_wcbId && g_wcb->isOnline(n);
+  if (!g_wcb || g_meshHeard) return g_meshHeard;
+  const uint8_t me = g_running.id;                      // "mesh id" changes the next start
+  g_meshHeard = meshLineFromOther(me);
+  for (uint8_t n = 1; n <= 20 && !g_meshHeard; n++) g_meshHeard = n != me && g_wcb->isOnline(n);
   return g_meshHeard;
 }
 

@@ -44,11 +44,11 @@ BEFORE_S = 12.0                          # the first #PSI: opening the port rest
 AFTER_S = 60.0                           # the board restarts, and may go back after 30 s
 TRIAL_S = 35.0                           # a new image has 30 s to hear the mesh
 
-REFUSED_TO_START = """The board refused to start. It does not say why. The causes there are:
+REFUSED_TO_START = """The board refused to start. Its answer does not say why; its own USB port does. The causes:
   - a show is loaded or running: it counts until the board gets M:v=idle, even after a stop (X);
   - the firmware it runs is itself still on trial: wait 30 s after an update;
   - the image is too big for its slot, or is not for an ESP32-S3;
-  - it could not prepare its flash (the reason is printed on the board's own USB port)."""
+  - it could not prepare its flash."""
 
 
 class NotAnUpdate(Exception):
@@ -213,6 +213,8 @@ class Updater:
         return self.relay.info
 
     def _idle(self):
+        self.relay.listen(0)
+        self.relay.unreachable = False           # for this line alone: the WCB may have learned the board since
         self._to_board("!**M:v=idle")
         self.relay.listen(1.0)
 
@@ -286,7 +288,8 @@ class Updater:
         ack = self.relay.ack(self.board, self._session, seconds)
         if ack and ack.status != 0:
             self._open = False
-            raise Failed(f"the board ended the update near byte {self._position}: no packet for 30 s, or a flash error")
+            raise Failed(f"the board ended the update near byte {self._position}: no packet for 30 s, a flash error, "
+                         "or a first piece that is no app image")
         if ack:
             self._told = ack.position
         return ack

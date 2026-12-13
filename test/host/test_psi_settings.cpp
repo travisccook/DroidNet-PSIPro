@@ -81,6 +81,18 @@ int main() {
   psiSettingsBegin();
   CHECK(psiRoleFront());
 
+  // A role that does not reach the flash is not the role: it would be the old one again after a restart.
+  g_prefs_full = true;
+  psiSetRoleFront(false);
+  CHECK(psiRoleFront());
+  g_prefs_full = false;
+  psiSetRoleFront(false);
+  CHECK(!psiRoleFront());
+  g_prefs_full = true;
+  psiSetRoleFront(true);
+  CHECK(!psiRoleFront());
+  g_prefs_full = false;
+
   // A value already stored is not written again (flash wear).
   fresh();
   psiSettingsBegin();
@@ -114,25 +126,38 @@ int main() {
   CHECK(g_scales.size() > 3);
   CHECK(brightness() == 20);
 
+  // The role is read at the start and kept: the colours ask for it on every frame, and a read is a flash access. A native
+  // mode in front and rear colours, and a contract look.
+  CHECK(meshPush(2, "0T9"));
+  run(600, 700);
+  const unsigned reads = g_prefs_reads;
+  const size_t frames = g_scales.size();
+  run(700, 900);
+  CHECK(meshPush(2, "!P*A:i=pulse,c=p"));
+  run(900, 1100);
+  CHECK(g_scales.size() > frames + 3 && g_prefs_reads == reads);
+  CHECK(meshPush(2, "!**M:v=idle"));
+  run(1100, 1200);
+
   // "1P0": the pot is not an option. Still 20, nothing written.
   const unsigned w2 = g_prefs_writes;
   g_mock_analog = 1000;                               // a pot, were there one, turned up
   CHECK(meshPush(2, "1P0"));
-  run(600, 1200);
+  run(1200, 1800);
   CHECK(brightness() == 20);
   CHECK(g_prefs_writes == w2);
   CHECK(PSI_SETTING_READ(externalPOTAddress) == 1);
 
   // "2P250": 200, saved, and 200 after a restart.
   CHECK(meshPush(2, "2P250"));
-  run(1200, 1800);
+  run(1800, 2400);
   CHECK(brightness() == 200);
   psiPrefs.end(); psiPrefsOpen = false;               // the restart: the namespace is closed, the store stays
   g_scales.clear();
   setup();
   CHECK(brightness() == 200);
   CHECK(meshPush(2, "0T5"));
-  run(1800, 2400);
+  run(2400, 3000);
   CHECK(allScales(200));
 
   printf("%s  %d/%d checks passed\n", g_fail ? "FAILURES" : "OK", g_total - g_fail, g_total);
