@@ -24,8 +24,8 @@ The images, from a clean checkout:
 pio run -e PSIPro-qtpys3 -e PSIPro-qtpys3-rollbacktest
 ```
 
-They are `.pio/build/PSIPro-qtpys3/firmware.bin` and `.pio/build/PSIPro-qtpys3-rollbacktest/firmware.bin`. The second is for row
-6.8 only. Never ship it.
+They are `.pio/build/PSIPro-qtpys3/firmware.bin` and `.pio/build/PSIPro-qtpys3-rollbacktest/firmware.bin`. The second is for rows
+6.2 and 6.8 only. Never ship it.
 
 For an update the version has to change, so that you can tell the two apart. Build the second good image from another
 commit. `mesh` shows the version after `fw=` and the slot after `slot=`.
@@ -129,14 +129,15 @@ PY
 | # | Step | Expect | Result |
 | --- | --- | --- | --- |
 | 6.1 | `U` with a good image of another commit | The panel goes dark. `Sent ... in ... min ... s`. Then `DONE`, the new version and the other slot. All settings are kept. **Write down the time** and how often it went back | Time: |
-| 6.2 | `U` with a good image again. As soon as it says `It runs ...`, send `;w5,#PSR` from a second WCB's port, or type `mesh restart` on the PSI | Refused: `new firmware is on trial, try again in 30 s`. If it says nothing and restarts, the trial was already over: try again. Then `DONE` | |
+| 6.1a | During 6.1, the PSI's own USB port open in a terminal that connects again by itself after the restart (`pio device monitor`) | `update: new firmware confirmed`. **Write down how many seconds after the script's `It runs ...` it comes.** Expected: 0, or before it, because the script's `#PSI` ends the trial. A line printed before the terminal was back is lost: write that down | Seconds: |
+| 6.2 | A restart during the trial: `U` with the rollbacktest image, whose trial lasts the whole 30 s (the first command from the mesh ends a good image's). After the restart, open the PSI's USB port at once and type `mesh restart` | Refused: `ERROR new firmware is on trial, try again in 30 s`. After the 30 s the old version is back | |
 | 6.3 | Other firmware: `U` with the `firmware.bin` of any other ESP32-S3 program, and `--marker` with a text that is in that file | Without `--marker` the script refuses the file. With it, the image is sent, the board refuses it at the end, and the old version runs on | |
 | 6.4 | Load a show (4.2), then `;w5,!P*X`. Then `U` with a good image | The script sends idle first, so the update works | |
 | 6.5 | `U`, and press Ctrl-C at about 50 %. Then `U` with the same image again, to the end | The old firmware runs on and the panel comes back. **The second try works** | |
 | 6.6 | The PSI's USB cable out. `U`, and cut the PSI's power at about 50 %. Power on, then `U` again | The old firmware starts. The second try works | |
-| 6.7 | The PSI's USB cable out. `U`, and cut the PSI's power within the first seconds after it says `It runs ...` | The old firmware starts. Only if the trial was already over does the new one stay: note which | |
+| 6.7 | The PSI's USB cable out. `U`. Right after the script says `The whole image is there`, cut the power of every WCB. 10 to 20 s later cut the PSI's power too. Switch everything on, ask `;w5,#PSI` | The old version runs. If the new one does, it had heard a WCB before they were off: try again | |
 | 6.8 | The PSI's supply on, then its USB plugged in and open in a terminal. `U` with the rollbacktest image | The new image never joins the mesh. After 30 s the old version is back by itself. The script says `FAILED` | |
-| 6.9 | Right after the script says `The whole image is there`, cut the power of every WCB, the one on USB too. Wait a minute, switch them on, ask `;w5,#PSI` | The old version runs. The script has lost its WCB by then and says `NOT KNOWN` | |
+| 6.9 | Right after the script says `The whole image is there`, cut the power of every WCB, the one on USB too. Wait a minute, switch them on, ask `;w5,#PSI` | The old version runs. If the new one does, it had heard a WCB before they were off: try again. The script has lost its WCB by then and says `NOT KNOWN` | |
 | 6.10 | Unplug the WCB's USB cable at about 50 % | The script says the port failed. The panel comes back within about 30 s, with the old version | |
 
 ## 7. The other board, then the dome
@@ -151,4 +152,4 @@ PY
 ## When it has all passed
 
 Change the status at the top of this file and of `docs/ESP32_SETUP.md`, `docs/MESH_UPDATES.md`, `README.md` and
-`DROIDNET_FORK.md`. Change `STATUS` in `scripts/esp32_release.sh`, commit, and then make the release images with it.
+`DROIDNET_FORK.md`. Change `STATUS` and `TESTED` in `scripts/esp32_release.sh`, commit, and then make the release images with it.

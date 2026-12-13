@@ -1,8 +1,16 @@
 # Updating a board over the WCB mesh
 
 How new firmware gets into the ESP32 PSI through a WCB, as the board in this repository answers it. Written for whoever
-writes a sender: `scripts/relay_update.py` is one, and the feature in DroidNet Signal Booster is to be the next. The FlthyHPs
-fork's ESP32 board takes the same protocol. What is special to the PSI is marked **PSI**.
+writes a sender. The FlthyHPs fork's ESP32 board takes the same protocol. What is special to the PSI is marked **PSI**.
+
+There are two senders:
+
+| Tool | Where it runs | What it takes |
+| --- | --- | --- |
+| `scripts/relay_update.py`, here | On a computer whose USB cable is in a WCB | The image |
+| `tools/mesh_ota_send.py` | On the Signal Booster, through the WCB that is wired to it | The release's `manifest.json`, with the image beside it |
+
+The second is in another repository, DroidNetSignalBooster, on a branch. It is **not released yet**.
 
 **Not tested on hardware.** The source is `src/mesh/update_core.h` and `src/esp32/update_flash.h`. The protocol is the WCB
 firmware's own (`WCB_OTA.h`, read at version 7.1.2). WCBs need no change. It uses no Wi-Fi network, and nothing
@@ -42,8 +50,8 @@ Every answer of the board comes out of the WCB's USB port as one line:
 ```
 
 `position` is how many bytes the board has written: the offset it wants next. `status` is 0 for good and 1 for refused
-or over. There is no reason with a 1, on the mesh or on the WCB. The reason for a flash error is printed on the board's
-own USB port.
+or over. There is no reason with a 1, on the mesh or on the WCB. The board prints the reason for a refused BEGIN, for a first
+piece that is no app image and for a flash error on its own USB port: `update: refused, ...` or `update: ... failed (...)`.
 
 `?` and `;` are the WCB's default characters. An owner can change them (`?FUNCCHAR`, `?CMDCHAR`).
 
@@ -56,7 +64,7 @@ piece like any other. Without the CRC a line that lost characters on the USB por
 | --- | --- | --- |
 | BEGIN | position 0, status 0 | status 1 |
 | DATA | the position after it, status 0 | status 1: this update is over |
-| END | position 0, status 0, then it restarts | status 1 |
+| END | position 0, status 0, **four times**, then it restarts | status 1, once |
 | ABORT | position 0, status 0, always | |
 
 With status 1 do not use the position. A wrong password or another board's number gets **no answer**.
@@ -77,16 +85,22 @@ A BEGIN also ends an update that was running, even when the BEGIN itself is refu
 
 **DATA** is written only when its offset is the board's position. Anything else is dropped, and the answer gives the
 position all the same. These end the update with status 1: a length over 192, more bytes than BEGIN announced, a
-write that failed.
+write that failed, and a first piece that does not show an app image. That one has to be at least 36 bytes long and to hold
+`32 54 CD AB` at byte 32. `firmware.factory.bin` fails there, before anything is written.
 
 **END** switches to the new image only when all of it arrived, it carries the marker, and the chip's own check of the
 image (its checksum and SHA-256) passes. If one of these fails, the update is over and the old firmware
 stays. An END with another session, or from another WCB, gets status 1 and changes nothing.
 
+The good answer is sent four times, 80 ms apart: after the restart nobody can ask for it again. The WCB keeps no account of
+answers and prints each one it gets as the same line. Take the first and pass over the rest.
+
 **30 seconds** without a DATA packet of this update end it. The next DATA then gets status 1.
 
-While an update runs, the panel is dark. Commands from the mesh wait in a queue of 48 lines, and they run afterwards if
-the update comes to nothing. That includes `#PSI`: there is no answer to it during an update.
+While an update runs, the panel is dark. Commands from the mesh wait in a queue of 48 lines. That includes `#PSI`: there is
+no answer to it during an update. The waiting lines run after an update that comes to nothing, and are **lost at the restart**
+after a good one. The mesh library has acknowledged them by then, so whoever sent one gets no sign of either. A 49th line is
+dropped, acknowledged as well.
 
 ## The marker
 
@@ -130,20 +144,28 @@ This is what `relay_update.py` does. The window and the pace are those of the WC
 6. END. Status 0 with a position other than 0 is a late answer to DATA, not the verdict.
 7. Confirm, as below.
 
-An image of 1,075,008 bytes is 5,599 pieces, so at least 2 min 20 s. The real time is not measured.
+An image of 1,076,224 bytes is 5,606 pieces, so at least 2 min 20 s. The real time is not measured.
 
 On Ctrl-C or an error, send ABORT. Otherwise the panel stays dark until the 30 s are over.
 
 ## The trial, and when an update is done
 
-The board restarts 0.3 s after a good END. The new firmware is then on trial: **within 30 s it has to hear another node
+The board restarts 0.4 s after a good END. The new firmware is then on trial: **within 30 s it has to hear another node
 of the mesh.** If it does not, or if it crashes, restarts or loses power before that, the board starts the old firmware
 again. This holds for every update, whatever the settings are.
 
-- What counts is a heartbeat or a start-up announcement. A command does not count, so asking `#PSI` does not help it.
-- It has to come from a number up to `mesh q`, or from a WCB the board has learned. A controller at 20 alone does not count.
+- **A command line counts**, whatever it says, from any number from 1 to 20 but the board's own. So asking `#PSI` ends the
+  trial of an image that can answer it. A line typed on the board's USB port does not count.
+- A heartbeat or a start-up announcement counts when it comes from a number up to `mesh q`, or from a board this one has
+  learned. So a controller at 20 does not count by its heartbeat, but it does by a command.
+- The packets of an update do not count, and neither does a WDP advert.
 - WCBs send a heartbeat every 10 s by default (`?ETM,HB`), but can be set to as much as 3600 s. With every WCB far above
-  30 s, a good image can go back each time.
+  30 s, a good image goes back unless a command reaches it first.
+- A WCB with ETM off (`?ETM,OFF`) sends **no heartbeat and no announcement at all**. Its commands do not count either: it
+  sends them in another packet, which the board's mesh library does not take. It does pass on an update. So when every WCB
+  has ETM off, every update goes back, unless another board with ETM on is heard. Switch ETM on before an update.
+- When it was heard but the flash does not take the confirmation, the board tries again every 5 s and stays on trial until
+  it has worked.
 - Firmware that freezes without crashing goes back at the next power cycle.
 - `#PSR` and a new BEGIN are refused during the trial. Either would bring the old firmware back.
 
@@ -157,7 +179,7 @@ board restarts into the new firmware. After that, a repeated END gets status 1. 
 | Answer | Meaning |
 | --- | --- |
 | The slot of before | The old firmware runs. It never switched, or it went back |
-| The other slot, in the first 30 s | The new firmware runs, on trial. **Ask again after the trial** |
+| The other slot, in the first 30 s | The new firmware runs, and this question has ended its trial, if the flash took it. **Ask again after 30 s**: it may still have crashed |
 | The other slot, more than 30 s after the first such answer | Done |
 | None | Not known. Say so, and claim neither |
 
@@ -177,6 +199,8 @@ A sender that works with a WCB works here too, if it keeps to one relay and one 
 4. A packet from number 0, from a number over 20, or from the board's own number is ignored.
 5. A packet whose password field has no end is refused. A WCB sets the last byte to an end first.
 
+6. The first piece has to show an app image, so it has to be 36 bytes or more. A WCB leaves that to the check at the end.
+
 The marker comes on top of these, and so do the two refusals of BEGIN for a show and for a trial.
 
 ## The packets
@@ -195,6 +219,25 @@ END 23, ABORT 24.
 | session | 2 | | offset | 4 |
 | image size | 4 | | data | 192 |
 | position | 4 | | | |
+
+## The manifest
+
+`scripts/esp32_release.sh` writes a `manifest.json` beside the images. Its shared keys are those of the FlthyHPs fork
+(`tools/release_esp32.py` there), so one sender reads both: `node`, `version`, `built_from_commit`, `env`, `board`,
+`chip_family`, `tested_on_hardware`, `ota_requires`, `ota` and `files.ota` (`file`, `size`, `sha256`). **PSI:** `version` is the
+commit, which is what the board says after `ver=`. `mesh_ota_send.py` also uses these, when they are there:
+
+| Key | In the PSI's manifest |
+| --- | --- |
+| `image_marker` | The marker, above |
+| `before` | `;w{target},!**M:v=idle`: ends a show, or BEGIN is refused |
+| `confirm` | Ask `;w{target},#PSI` 45 s after END, and look for `ver={version} board=qtpys3` |
+
+The 45 s are on purpose: the right answer inside the trial does not show that the new firmware stays. That sender therefore
+sends nothing to the board during the trial, and the board has to hear a heartbeat or a command from somebody else.
+`relay_update.py` asks at once, and so ends the trial itself.
+
+`files.full` is the image for the first flash over USB, never for an update.
 
 ## relay_update.py
 

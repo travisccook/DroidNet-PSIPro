@@ -27,7 +27,7 @@ Solder only these three. The USB connector is at the same end as the Pro Micro's
 **Leave every other pin off.** In this socket the QT Py's A2 and A3 would land on ground, 3V on reset, and MO, the pin
 after 3V, on VCC, which can be 5 V. SDA and SCL would land on the I2C pins, which can carry 5 V too. The ESP32 takes 3.3 V.
 
-**Do not leave the diode out.** It takes the place of the pin between RAW and 5V. This is Adafruit's instruction for this
+**Do not leave the diode out.** It goes in the wire, instead of a header pin joining RAW to 5V. This is Adafruit's instruction for this
 board, not something tested here: a supply on the 5V pin needs a diode, with the band (the cathode) on the pin's side
 ([pinouts page](https://learn.adafruit.com/adafruit-qt-py-esp32-s3/pinouts)). The 5V pin is also an output. Without the diode, a
 connected USB cable feeds the PSI's 5 V and all that shares it, such as the droid's 5 V wiring.
@@ -122,8 +122,15 @@ mesh: off, it needs a password: mesh pw <password>
   (changes to these, except the role, apply after: mesh restart)
 ```
 
-The first line says `mesh: up` when the mesh runs, `mesh: off, it needs ...` when a setting is missing, and `mesh: not
-started` after a change that waits for a restart, or when the radio did not start.
+The first line is one of these:
+
+- `mesh: up`: the mesh runs. It stays so after a change, with the old settings, until the restart.
+- `mesh: off, it needs ...`: a setting is missing.
+- `mesh: not started`: nothing is missing, but the mesh was not up and the last setting waits for a restart; or the radio did
+  not start.
+
+The settings shown are the saved ones. When one of them waits for a restart, the last line says so, and what the board still
+runs as: `WAITING for mesh restart. Until then it runs as id=5 name=PSIFront`.
 
 The mesh settings have to be those of your WCBs. On a WCB's own USB port, `?CONFIG` shows most of them and `?BACKUP` all.
 **Both also print the mesh password**, so do not post their output anywhere.
@@ -183,6 +190,10 @@ On a WCB's USB port:
 | `;w5,#PSZQ` | `#PS:NODE id=5 name=PSIFront role=front ch=1 q=3` |
 | `;w5,#PSR` | The board restarts |
 
+`#PSZQ` gives the number, name, channel and WCB count the board runs with now. The role is always the saved one, as it applies
+at once. With a change that waits for a restart it ends in `waiting=restart`. So after `mesh id 7` the board still answers
+to 5, and says `id=5 ... waiting=restart`.
+
 The answers come back to the WCB that asked and out of its USB port. They begin with `;S0`, so a WCB whose command
 character was changed from `;` does not show them. Number, name, role and password cannot be set over the mesh: a
 broadcast would give both PSIs the same ones.
@@ -204,9 +215,10 @@ python3 scripts/relay_update.py <port of the WCB> <number of the PSI> PSIPro-qtp
 - Any failure on the way leaves the old firmware running. Start again.
 - The new firmware has **30 seconds to hear a WCB**. If it does not, the board goes back to the old firmware by itself.
   A restart or a power cut in those 30 seconds also brings the old one back. So leave the droid on, and wait for `DONE`.
-- If a good image goes back every time, look at the WCBs' heartbeat (`?ETM,HB`). It is every 10 s by default and can be
-  set as high as 3600 s. At least one WCB that the PSI knows has to send one well inside 30 s. The PSI knows the numbers
-  up to `mesh q`, and the WCBs it has learned. A controller at 20 alone does not count.
+- What counts as hearing a WCB: a command from any board of the mesh, or a heartbeat from a WCB the PSI knows (the numbers up
+  to `mesh q`, and those it has learned). The script asks the new firmware a question, and that is a command.
+- If a good image goes back every time, look at the WCBs' ETM setting. **A WCB with `?ETM,OFF` sends no heartbeat at all**, and the
+  PSI does not take its commands either. Switch ETM on (`?ETM,ON`). The heartbeat (`?ETM,HB`) is every 10 s by default.
 - `mesh off` without a restart, and then an update: the old firmware comes back, because the new one has no password.
 - New firmware that freezes but does not crash stays until the power is cut. The next start brings the old one back.
 
