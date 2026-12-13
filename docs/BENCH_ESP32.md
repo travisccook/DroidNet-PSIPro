@@ -11,7 +11,9 @@ Work from top to bottom. Stop at a failure that the later rows depend on.
 
 - A bare PSI Pro, not in a droid. A 5 V supply rated for 3 A, a voltmeter, a phone for videos.
 - Both boards: a QT Py ESP32-S3 #5426 and a #5700.
-- For each, a Schottky diode of 1 A or more, for example a 1N5817, in the wire from RAW (or VCC) to the QT Py's 5V pin. The band
+- For each, one of the two 5 V wirings in `docs/ESP32_SETUP.md`: a wire to the BAT pad, or a diode to the 5V pin. Write down which.
+  With the BAT pad, read "the diode" below as the one on the board.
+- For the 5V pin: a Schottky diode of 1 A or more, for example a 1N5817, in the wire from RAW (or VCC) to the pin. The band
   points to the QT Py. This is Adafruit's instruction for a supply on that pin; it is not tested here. The jumper on the back of
   the QT Py stays open.
 - A mesh with at least one WCB, firmware 7.1.2, and its USB port. A second WCB for row 5.1.
@@ -49,15 +51,16 @@ Record for each row: pass or fail, what was seen, the commit (`fw=`) and which Q
 | Date | |
 | Commit | |
 | QT Py (#5426 or #5700) | |
+| 5 V wiring (BAT pad, or 5V pin with diode) | |
 | WCB firmware | |
 
 ## 1. Power, first flash, colours
 
 | # | Step | Expect | Result |
 | --- | --- | --- | --- |
-| 1.1 | Pro Micro out, PSI powered as in the droid. Measure the socket's RAW to GND, then VCC to GND | One of them is about 5 V. **Write down which.** If only VCC is: the wire with the diode goes from VCC, not from RAW, to the QT Py's 5V pin | RAW: &nbsp; VCC: |
+| 1.1 | Pro Micro out, PSI powered as in the droid. Measure the socket's RAW to GND, then VCC to GND | One of them is about 5 V. **Write down which.** If only VCC is: the 5 V wire goes from VCC, not from RAW | RAW: &nbsp; VCC: |
 | 1.2 | Flash the QT Py over USB, outside the PSI. Press Reset, open the USB port, type `mesh` | `mesh: off, it needs a password: mesh pw <password>`, then `name=PSIFront role=front`, the commit, `slot=app0` | |
-| 1.3 | Before the first power-up, all power off: look at the diode, or use the meter's diode test. Then fit the QT Py, **no USB**, switch on the PSI's supply, and measure GND to the QT Py's 5V pin | The band is toward the QT Py. The pin is a few tenths of a volt below 5 V. **0 V: switch off, the diode is the wrong way round** | 5V pin: |
+| 1.3 | Before the first power-up, all power off: look at the diode, or use the meter's diode test. Then fit the QT Py, **no USB**, switch on the PSI's supply, and measure GND to the QT Py's 5V pin | The band is toward the QT Py. The pin is a few tenths of a volt below 5 V. **0 V: switch off. The diode is the wrong way round, or the wire to BAT has no contact** | 5V pin: |
 | 1.4 | The PSI's supply on, still no USB | The swipe runs, dim: 20 of 255 | |
 | 1.5 | Plug in USB, with the supply still on. `!P*A:i=solid,c=ff0000`, then `c=00ff00`, then `c=0000ff`, then `!**M:v=idle` | Red, green, blue, in that order. All 48 LEDs lit, none wrong. Then the swipe | |
 | 1.6 | Look closely at the swipe and at each solid colour for a minute | No flicker, no stray pixel. If there is: the data line is 3.3 V into 5 V LEDs, so add a level shifter (SN74LV1T34 or 74AHCT1G125) and repeat | |

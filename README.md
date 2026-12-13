@@ -53,7 +53,7 @@ Neil credits these people in his own docs, and we carry that forward:
 
 | | Pro Micro, as the PSI Pro comes | Adafruit QT Py ESP32-S3 in its socket |
 | --- | --- | --- |
-| Who it is for | Everyone. Change nothing on the board | Droids with Greg Hulette's WCB mesh, whose owner can solder three pins and a diode |
+| Who it is for | Everyone. Change nothing on the board | Droids with Greg Hulette's WCB mesh, whose owner can solder three wires and perhaps a diode |
 | How it gets its commands | A serial wire (or I2C, in its own build) | The WCB mesh, with no serial wire |
 | A show holds | 16 sections, and six looks draw as stand-ins | 32 sections, and every look draws as itself |
 | Updates | Over USB, at the board | Over USB once, then through a WCB with the dome closed |
@@ -292,7 +292,7 @@ for how.
 
 Neil's warning about the brightness setting and USB power still applies: this PSI can draw more power
 than a computer's USB port can supply, so keep the brightness low when it is powered over USB. See
-[README_UPSTREAM.md](README_UPSTREAM.md). That is for the Pro Micro. The ESP32 board is wired with a diode, and USB does not
+[README_UPSTREAM.md](README_UPSTREAM.md). That is for the Pro Micro. The ESP32 board takes its 5 V through a diode, and USB does not
 power its panel: see "USB and the PSI's supply" in [docs/ESP32_SETUP.md](docs/ESP32_SETUP.md).
 
 ---

@@ -9,7 +9,7 @@ mesh by itself, with no serial wire. If you keep the Pro Micro, you need nothing
 ## What you need
 
 - A QT Py ESP32-S3: **#5426** (8 MB flash) or **#5700** (4 MB flash, 2 MB PSRAM). One image is meant for both.
-- A **Schottky diode of 1 A or more**, for example a 1N5817. It goes in the 5 V wire (below).
+- A **Schottky diode of 1 A or more**, for example a 1N5817, for the 5 V wire. You need none if you use the BAT pad (below).
 - A USB-C cable that carries data, and a computer.
 - A voltmeter, for one check before you fit it.
 - At least one WCB on the mesh, switched on and in range. This was written against WCB firmware 7.1.2.
@@ -20,14 +20,24 @@ Solder only these three. The USB connector is at the same end as the Pro Micro's
 
 | PSI Pro socket | QT Py pin |
 | --- | --- |
-| RAW | 5V, **through the diode: the band toward the QT Py** |
+| RAW | 5V **through a diode, the band toward the QT Py**; or the **BAT** pad, with no diode (below) |
 | GND, beside RAW | GND |
 | 4 (LED data) | TX (GPIO 5) |
 
 **Leave every other pin off.** In this socket the QT Py's A2 and A3 would land on ground, 3V on reset, and MO, the pin
 after 3V, on VCC, which can be 5 V. SDA and SCL would land on the I2C pins, which can carry 5 V too. The ESP32 takes 3.3 V.
 
-**Do not leave the diode out.** It goes in the wire, instead of a header pin joining RAW to 5V. This is Adafruit's instruction for this
+**There are two ways to bring in the 5 V. Use one, not both.** Which is better is open until the boards have been looked at
+and tried.
+
+- **5V pin, with a diode in the wire.**
+- **BAT pad on the back, with no extra part.** Solder a wire from RAW to BAT and leave the 5V pin open. Adafruit gives BAT as
+  a 3 V to 6 V input with diode protection. In its board file for the #5426, a Schottky diode on the board (D2) leads from BAT
+  to the 5V pin's line. The #5700's file was not checked: find the pad marked BAT on the back before you solder.
+
+Where this guide says "with the diode", the BAT pad counts too.
+
+**On the 5V pin, do not leave the diode out.** It goes in the wire, instead of a header pin joining RAW to 5V. This is Adafruit's instruction for this
 board, not something tested here: a supply on the 5V pin needs a diode, with the band (the cathode) on the pin's side
 ([pinouts page](https://learn.adafruit.com/adafruit-qt-py-esp32-s3/pinouts)). The 5V pin is also an output. Without the diode, a
 connected USB cable feeds the PSI's 5 V and all that shares it, such as the droid's 5 V wiring.
@@ -48,11 +58,12 @@ Nobody has measured yet whether the PSI feeds 5 V to RAW or only to VCC.
 2. Measure from the socket's GND, beside RAW, to **RAW**. Then to **VCC**.
 3. RAW is about 5 V: wire the QT Py as in the table.
 4. RAW is dead and VCC is about 5 V: connect nothing to RAW. Run one wire from VCC in the socket to the QT Py's 5V pin,
-   with the diode in it, the band toward the QT Py.
+   with the diode in it, the band toward the QT Py. Or run it to the BAT pad, with no diode.
 5. Anything else, or more than 5.5 V: stop, and find out why.
 
 After fitting, with **no USB cable in**, switch on the PSI's supply. Measure from GND to the QT Py's 5V pin: a few tenths
-of a volt below 5 V. If it is 0 V, the diode is probably the wrong way round.
+of a volt below 5 V. If it is 0 V, the diode is probably the wrong way round, or
+the wire to BAT has no contact.
 
 ## USB and the PSI's supply
 
@@ -229,4 +240,4 @@ How it works, and what each answer means, is in `docs/MESH_UPDATES.md`.
 
 ## Going back
 
-Take the QT Py out with its diode, put the Pro Micro back in. The socket is not changed.
+Take the QT Py out with its 5 V wire, put the Pro Micro back in. The socket is not changed.
