@@ -5,7 +5,8 @@ licenses it LGPL-2.1-only in the RSeries fork and MIT here.
 DroidNet WDP device announce — src/wdp/wdp_fork.h, scripts/wdp_fw.py — MIT, as below. The shared
 announce core, src/wdp/wdp_announce_core.h, and its test, test/host/test_wdp_announce_core.cpp, are
 byte-identical across the three forks and LGPL-2.1-only, as their headers say.
-DroidNet ESP32 build — src/mesh/, src/esp32/, include/psi_settings.h, include/led_frame.h — MIT, as below.
+DroidNet ESP32 build — src/mesh/, src/esp32/, include/psi_settings.h, include/led_frame.h,
+scripts/relay_update.py, scripts/esp32_release.sh — MIT, as below.
 The four files in src/esp32/shared/ (NodeConfig.h, NodeConfig.cpp, ValidityGate.h, ValidityGate.cpp) are
 byte-identical copies from DroidNet-HoloLifter, commit 42d351a. Their author licenses them MIT here; that
 repository itself stays GPL-3.0.

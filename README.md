@@ -49,6 +49,26 @@ Neil credits these people in his own docs, and we carry that forward:
 
 ---
 
+## Two boards, two images
+
+| | Pro Micro, as the PSI Pro comes | Adafruit QT Py ESP32-S3 in its socket |
+| --- | --- | --- |
+| Who it is for | Everyone. Change nothing on the board | Droids with Greg Hulette's WCB mesh, whose owner can solder three pins |
+| How it gets its commands | A serial wire (or I2C, in its own build) | The WCB mesh, with no serial wire |
+| A show holds | 16 sections, and six looks draw as stand-ins | 32 sections, and every look draws as itself |
+| Updates | Over USB, at the board | Over USB once, then through a WCB with the dome closed |
+| Brightness | The pot, or a setting | A setting only |
+| Build | `pio run` | `pio run -e PSIPro-qtpys3` |
+| Read | This page | [docs/ESP32_SETUP.md](docs/ESP32_SETUP.md) |
+
+**The ESP32 image is not tested on hardware**, and none is released yet. It is built and tested on a computer only. The list
+of what has to pass first is [docs/BENCH_ESP32.md](docs/BENCH_ESP32.md). How updates over the mesh work is in
+[docs/MESH_UPDATES.md](docs/MESH_UPDATES.md).
+
+The rest of this page is about the Pro Micro unless it says otherwise.
+
+---
+
 ## This fork is SERIAL-ONLY by default
 
 **Upstream listens on serial *and* I2C. This fork, out of the box, listens on serial only.** That is
@@ -86,7 +106,7 @@ gradient, colorcycle, twinkle) are about 1,200 B, and with the contract's gate t
 is 29,490 B. So R1 is built with `PSI_NO_STRIP_LOOKS`. A show that names one of the six still
 plays: comet, chase and wipe draw as scan, twinkle as sparkle, gradient and colorcycle as a solid in
 the line's colour (as an accent, all six draw as a solid), and the board announces
-`contract.1.3s` (release 2, on the branch `claude/amazing-heisenberg-40jot7`, announces `contract.1.4s`). The six
+`contract.1.3s` (release 2 announces `contract.1.4s`). The six
 stay in the source and in the host suite.
 
 Be aware of the failure mode if you get this wrong: with I2C compiled out, the board does not
@@ -133,7 +153,7 @@ both; the contract's scenarios and its hostile-stream test run on the default bu
 **Work in progress.** This DroidNet build is provided as is, without warranty of any kind. Use it at your own risk. To go back, flash the upstream firmware ([README_UPSTREAM.md](README_UPSTREAM.md)).
 
 **It has never run on a PSI Pro board.** Everything below is the host, the cross-compiler and a
-simulator of the ATmega32U4. Until the bench record (`docs/BENCH_R1.md`) is filled in, treat any
+simulator of the ATmega32U4. That holds for the ESP32 image too, which has no simulator. Until the bench record (`docs/BENCH_R1.md`) is filled in, treat any
 image from this tree as untested on hardware: start with the brightness low and the board on its
 own supply.
 
@@ -457,7 +477,7 @@ WCB's port, 9600 baud):
 - **`caps`**: `droidnet.contract`, the Driveable-Animation Contract above, and the version the
   build speaks: `contract.1.3s` from the default (serial-only) build, which draws six of the
   contract's looks as stand-ins (`contract.1.3` is a build with all of them, which no environment
-  links today). Release 2 (contract v1.4, the branch `claude/amazing-heisenberg-40jot7`) says
+  links today). Release 2 (contract v1.4) says
   `contract.1.4s`, and `contract.1.4` for the all-looks build. The I2C build has no contract layer
   and sends no `caps` at all.
 
@@ -535,6 +555,19 @@ Its hooks: in `src/main.cpp`, one `#include`, `wdpForkSetup()` in `setup()` and 
 `loop()`. `src/contract/ContractPSI.h` reads the announcer's state so that its `Q` reply never
 lands inside an announce.
 
+**Ours, the ESP32 board on the WCB mesh** (only in the `PSIPro-qtpys3` build):
+
+| Path | What it is |
+| --- | --- |
+| `src/mesh/` | Plain C++ with no chip in it, all of it run by the host tests: lines from the mesh, the settings console, the receiver of updates. |
+| `src/esp32/` | What touches the chip: the WCB_Client library, saved settings, the LED output, the flash. `src/esp32/shared/` is copied from the HoloLifter fork. |
+| `boards/psi_qtpy_s3.json` | The board: 4 MB, two slots for the firmware. |
+| `scripts/relay_update.py` | Sends an update to the board through a WCB. |
+| `scripts/esp32_release.sh` | Makes the release images. |
+
+Its hooks in `src/main.cpp` and `include/` are behind `PSI_MESH`. The Pro Micro images are byte for byte what they were
+without them; `run.sh` checks that.
+
 Not part of the contract layer, but ours in the same "additive layer" sense: `include/psi_vm.h`, the
 animation bytecode interpreter the upstream modes now play through (all but the four native
 holdouts), plus the hand-written `vmContractSparkle` shim the contract's sparkle effect renders
@@ -549,6 +582,7 @@ That is the whole diff. `git diff 11d69a3..HEAD -- src include` will show you ex
 ```bash
 pio run                 # build the firmware (ATmega32U4)
 pio run -t upload       # flash it (add --upload-port /dev/cu.usbmodemXXXX)
+pio run -e PSIPro-qtpys3   # the ESP32 image; downloads its own platform the first time
 bash test/host/run.sh   # host checks + the same cross-compile
 ```
 
@@ -603,5 +637,7 @@ The chain, honestly:
   testing.
 - **Skelmir** — bug fixes and Mini support.
 - The FastLED project, on which the firmware depends.
+- **Greg Hulette**: the WCB, its mesh and its update protocol, and the WCB_Client library that puts the ESP32 board on
+  that mesh. The notices for what is linked into the ESP32 image are in `firmware/NOTICES-ESP32.txt`.
 - **Travis Cook** — the contract layer in `src/contract/`, the WDP device announce in `src/wdp/` and
   `scripts/wdp_fw.py`, and `test/host/`.

@@ -1,0 +1,190 @@
+# Setting up the ESP32 PSI
+
+**Not tested on hardware.** No ESP32 image of this fork has run on a board. Everything here comes from the source, the
+data sheets and tests on a computer. `docs/BENCH_ESP32.md` is the list of what has to be tried, and the place to record it.
+
+This is for a PSI Pro whose Pro Micro is replaced by an **Adafruit QT Py ESP32-S3**. The PSI is then a node of the WCB
+mesh by itself, with no serial wire. If you keep the Pro Micro, you need nothing on this page.
+
+## What you need
+
+- A QT Py ESP32-S3: **#5426** (8 MB flash) or **#5700** (4 MB flash, 2 MB PSRAM). One image is meant for both.
+- A USB-C cable that carries data, and a computer.
+- A voltmeter, for one check before you fit it.
+- At least one WCB on the mesh, switched on and in range. This was written against WCB firmware 7.1.2.
+
+## Three pins
+
+Solder only these three. The USB connector is at the same end as the Pro Micro's.
+
+| PSI Pro socket | QT Py pin |
+| --- | --- |
+| RAW | 5V |
+| GND, beside RAW | GND |
+| 4 (LED data) | TX (GPIO 5) |
+
+**Leave every other pin off.** In this socket the QT Py's A2 and A3 would land on ground, and 3V on reset. SDA and SCL
+would land on the I2C pins, which can carry 5 V. The ESP32 takes 3.3 V.
+
+Three pins do not hold the board well, and it has no mounting holes. Use a clip or tape.
+
+The socket's serial and I2C pins, the brightness pot and the front/rear jumper do nothing with this board. The role and
+the brightness are settings instead (below).
+
+## Check RAW before you fit it
+
+Nobody has measured yet whether the PSI feeds 5 V to RAW or only to VCC.
+
+1. Take the Pro Micro out. Power the PSI as in the droid.
+2. Measure from the socket's GND, beside RAW, to **RAW**. Then to **VCC**.
+3. RAW is about 5 V: fit the QT Py as in the table.
+4. RAW is dead and VCC is about 5 V: do not solder the pin to RAW. Run one wire from VCC in the socket to the QT Py's 5V
+   pin.
+5. Anything else, or more than 5.5 V: stop, and find out why.
+
+## Brightness and USB power
+
+This panel can draw more than a USB port supplies. **Stay at 20 or less whenever USB powers the PSI.** A fresh board
+starts at 20 of 255.
+
+| Command | What it does |
+| --- | --- |
+| `2P20` | Brightness 20, saved. 200 is the most it takes |
+| `3P20` | Brightness 20 until the next restart, not saved. `3P0` goes back to the saved one |
+| `1P0` | Nothing: there is no pot on this board |
+
+If you saved a higher value for the droid, send `2P20` before you connect USB.
+
+## The first flash, over USB
+
+Flash the QT Py outside the PSI if you can. Then nothing but the board draws power.
+
+1. Put the QT Py into its boot loader: hold **BOOT**, press and release **Reset**, let go of BOOT.
+2. Flash it, in one of two ways:
+
+   With a released image, the one that ends in `-full.bin`, and esptool 5 (`python3 -m pip install esptool`):
+
+   ```bash
+   python3 -m esptool --chip esp32s3 --port <port> write-flash 0x0 PSIPro-qtpys3-<commit>-full.bin
+   ```
+
+   Or from the source, with PlatformIO:
+
+   ```bash
+   pio run -e PSIPro-qtpys3 -t upload --upload-port <port>
+   ```
+
+3. Press Reset once.
+
+There is no released image yet. One comes after the bench.
+
+`-full.bin` writes over the whole start of the flash, **the mesh settings too**. Use it for a first flash, or to start
+over. The other file, without `-full`, is only for updates over the mesh. The PlatformIO way leaves the settings alone.
+
+## The console
+
+Open the QT Py's USB port in any serial terminal, at 115200 baud. Each line ends with Enter. What was printed at start-up
+is gone if no terminal was open then. Type `mesh` to see the state at any time:
+
+```text
+mesh: off, it needs a password: mesh pw <password>
+  id=0 name=PSIFront role=front
+  ch=1 q=3 oct=00:00 crc=on pw=none
+  fw=1a2b3c4 board=qtpys3 slot=app0
+  lost: lines=0 answers=0
+  (changes to these, except the role, apply after: mesh restart)
+```
+
+The first line says `mesh: up` when the mesh runs, `mesh: off, it needs ...` when a setting is missing, and `mesh: not
+started` after a change that waits for a restart, or when the radio did not start.
+
+The mesh settings have to be those of your WCBs. On a WCB's own USB port, `?CONFIG` shows most of them and `?BACKUP` all.
+**Both also print the mesh password**, so do not post their output anywhere.
+
+| Command | Range | What it is | On a WCB |
+| --- | --- | --- | --- |
+| `mesh` or `mesh show` | | Shows the state | |
+| `mesh pw <password>` | 1 to 39 characters, no `^` `,` `;` | The mesh password. The mesh is off until it is set | `?EPASS` |
+| `mesh oct <hh> <hh>` | two hex bytes | MAC octets 2 and 3 | `?MAC,2` and `?MAC,3` |
+| `mesh ch <n>` | 1 to 11, default 1 | The radio channel. The board follows the mesh when it moves, and saves that | `?WCBCH` |
+| `mesh q <n>` | 0 to 20, default 3 | The number of WCBs | `?WCBQ` |
+| `mesh crc on\|off` | default on | The packet checksum: the same on every board | `?ETM,CHKSM` |
+| `mesh id <n>` | 1 to 19 | This board's number. The mesh is off until it is set | |
+| `mesh name <name>` | 1 to 24 of `A-Z a-z 0-9 _ . -`, not a digit first | Its name on the mesh, default `PSIFront` or `PSIRear` | |
+| `mesh off` | | Forgets the password, so the mesh is off after a restart | |
+| `mesh restart` | | Restarts the board. All of the above apply then | |
+| `psi role front\|rear` | default front | Which PSI it is. Applies at once | |
+
+- The password is never shown: `mesh` says only `pw=set` or `pw=none`.
+- Spaces at the start or the end of a password are dropped when it is typed. If your mesh password starts or ends with a
+  space, change it on the WCBs.
+- `psi role` changes the default name with the role. A name of your own stays.
+- The front PSI answers to address 4 and `!PF`, the rear one to 5 and `!PR`, both to 0 and `!P*`.
+- A typed line that starts with a digit or `!` runs as a PSI command, such as `4T5`. It has no answer.
+- The board does not repeat what you type, in case it is a password. Turn on local echo if you want to see it.
+
+A front PSI, in order:
+
+```text
+mesh pw <password>
+mesh oct <hh> <hh>
+mesh q <number of WCBs>
+mesh id <free number>
+psi role front
+mesh restart
+```
+
+The restart closes the USB port for a moment. Open it again and type `mesh`.
+
+## Choosing a number
+
+Every node needs its own number: two with the same one get the same radio address, and neither works properly. There is
+no default for that reason. Give each PSI a number that no WCB and no other device uses.
+
+A number **above** the WCB count is fine, such as 5 on a mesh of three WCBs. The WCBs learn the board when they hear it.
+They do that by default (`?WDP,AUTOJOIN` on a WCB shows the setting). Number 20 is kept for a controller.
+
+## Is it on the mesh?
+
+On a WCB's USB port:
+
+| Type | Expect |
+| --- | --- |
+| `?WDP,LIST` | A row with the board's number and name, platform `client`. It can take a minute |
+| `;wPSIFront,4T5` | The front PSI shows mode 5 |
+| `;w5,#PSI` (5: its number) | `#PS:INFO ver=1a2b3c4 board=qtpys3 slot=app0` |
+| `;w5,#PSZQ` | `#PS:NODE id=5 name=PSIFront role=front ch=1 q=3` |
+| `;w5,#PSR` | The board restarts |
+
+The answers come back to the WCB that asked and out of its USB port. They begin with `;S0`, so a WCB whose command
+character was changed from `;` does not show them. Number, name, role and password cannot be set over the mesh: a
+broadcast would give both PSIs the same ones.
+
+If it does not join, compare the password, the two octets, the channel and the checksum setting. All four have to match.
+
+## Updates
+
+After the first flash the board can stay in the dome. An update goes from a computer into the USB port of **any WCB that
+is on and in range of the PSI**, and that WCB sends it over the mesh:
+
+```bash
+python3 -m pip install pyserial
+python3 scripts/relay_update.py <port of the WCB> <number of the PSI> PSIPro-qtpys3-<commit>.bin
+```
+
+- It needs no Wi-Fi network and no Wi-Fi password, no WCB firmware change and no other program.
+- The script ends a show that is loaded on the PSI. The panel is dark during the update, which should take about 3 minutes.
+- Any failure on the way leaves the old firmware running. Start again.
+- The new firmware has **30 seconds to hear a WCB**. If it does not, the board goes back to the old firmware by itself.
+  A restart or a power cut in those 30 seconds also brings the old one back. So leave the droid on, and wait for `DONE`.
+- If a good image goes back every time, look at the WCBs' heartbeat (`?ETM,HB`). It is every 10 s by default and can be
+  set as high as 3600 s. At least one WCB that the PSI knows has to send one well inside 30 s. The PSI knows the numbers
+  up to `mesh q`, and the WCBs it has learned. A controller at 20 alone does not count.
+- `mesh off` without a restart, and then an update: the old firmware comes back, because the new one has no password.
+- New firmware that freezes but does not crash stays until the power is cut. The next start brings the old one back.
+
+How it works, and what each answer means, is in `docs/MESH_UPDATES.md`.
+
+## Going back
+
+Take the QT Py out, put the Pro Micro back in. The socket is not changed.

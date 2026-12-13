@@ -33,6 +33,8 @@ build has no contract layer.
 - **Seeded from:** the private C2B5 droid working collection @ `2fbd4023` (subdir `PSIPro`),
   2026-07-12, git-tracked files only. That collection is where the PlatformIO restructuring of Neil's
   flat Arduino sketch and the `visualizer/` came from.
+- **Second board:** an Adafruit QT Py ESP32-S3 in the Pro Micro's socket, a node of the WCB mesh. Same `src/main.cpp`, in
+  its own environment, `PSIPro-qtpys3`. See "The ESP32 board" below.
 - **GitHub remote:** <https://github.com/travisccook/DroidNet-PSIPro> (public).
 
 ## Status
@@ -51,9 +53,8 @@ build has no contract layer.
   `vu`, the meter moved by the beat pump, and stand-ins for `logic` and `projector`. See "The R2
   line: core CA2" and "`vu` (Task F5)" below.
 
-**Release 2 status (2026-11-24).** The R2 line was built on the branch `claude/amazing-heisenberg-40jot7`
-and is `main` since 2026-11-24 (the owner's decision; host-tested only); R1 is `0e87a91`. On it: core CA2 (RSeries `9991f5a`), `vu` (Task F5),
-and an independent review whose five findings are closed, with one v1.4 rule for this board: no
+**Release 2 status (2026-11-24).** The R2 line is `main` since 2026-11-24 (the owner's decision;
+host-tested only); R1 is `0e87a91`. On it: core CA2 (RSeries `9991f5a`), `vu` (Task F5), and an independent review whose five findings are closed, with one v1.4 rule for this board: no
 accent overlay starts over a pumped `vu`. The default image links at 28,372 B of flash (44 B under
 the gate of 28,416 B), 1,635 B of SRAM and 482 B of stack headroom (floor 256); the I2C image is
 unchanged. The query reply says `ver=1.4,rel=2` and the WDP caps `contract.1.4s`. Host-tested,
@@ -61,6 +62,9 @@ simulated and cross-compiled; not run on a board. The R2 bench rows are `docs/BE
 - Shared beat-brightness envelope (`envBright`) — identical across all three forks.
 - Pre-existing upstream `buildCommand()` out-of-bounds write — fixed in `src/main.cpp` (bounds-check
   before the write, terminator clamped). Offered back to Neil.
+
+**ESP32 status (2026-12-12).** On the branch `esp32-mesh`: complete, tested on the host and compiled, never run on a board.
+No image is released.
 
 Fork head: `main` in this repository. The baseline import is commit `11d69a3`; every commit after it
 is the DroidNet layer (`git log --oneline 11d69a3..HEAD`).
@@ -83,7 +87,7 @@ of two builds no environment links (every look; the contract with I2C); contract
 property of the default build under 59 hostile scripts and 1,500 random streams
 (`test_property.cpp`); the scale and HSV oracles; the cross-compile of both builds with the flash,
 stack and no-float gates; and five simavr probes (`test/simavr/README.md`). There is no mock of the
-board API.
+board API. The ESP32 stages are listed under "The ESP32 board".
 
 **Status: never run on hardware.** No image from this tree has been flashed to a PSI Pro. The bench
 list, and the place to record it, is `docs/BENCH_R1.md`; until it is filled in, every claim here is
@@ -349,6 +353,35 @@ detector (`set_delay()` on the way to the walk and a static "was pumped"), the o
 clause in the window rule), and the three recoveries above. simavr, pumped `vu` at 120 BPM: 0 ppm, longest pass 5.5 ms. Host-tested,
 simulated and cross-compiled; not run on a board.
 
+## The ESP32 board (never flashed)
+
+For owners: `docs/ESP32_SETUP.md`. For whoever writes a sender of updates: `docs/MESH_UPDATES.md`. The bench list:
+`docs/BENCH_ESP32.md`. The design: `docs/superpowers/specs/2026-12-12-psi-esp32-mesh-design.md`.
+
+- One source, two boards. All that is new is behind `PSI_MESH`. The two Pro Micro images are byte-identical to those of
+  `4ee332b` (stage 9c), so a change for the ESP32 cannot move the tight build.
+- Every look is in, and a show holds 32 sections. The announce says `contract.1.4`, without the `s`.
+- Commands come from the mesh or the USB port; the settings come from USB only. No I2C, no serial header, no pot, no jumper.
+- Mesh callbacks run on another task. They only put a line or a packet in a queue; `loop()` does the rest.
+- Updates arrive through a WCB, go to the spare slot, and are on trial for 30 s: the board has to hear another node of the
+  mesh, or the old firmware comes back.
+
+Its stages in `run.sh`: 1e and 1k to 1r (settings, mesh lines, LED frames, console, chip adapters, the receiver and the
+sender of updates), 11 (the same golden captures and contract scenarios as the Pro Micro build), 12 (the real build and a
+check of the image). What no stage shows: the radio, the flash, the LED signal, power and heat.
+
+**A release.** Only after the bench has passed. From a clean commit, `scripts/esp32_release.sh` builds and checks the image
+and writes into `firmware/`:
+
+| File | For |
+| --- | --- |
+| `PSIPro-qtpys3-<commit>.bin` | Updates over the mesh |
+| `PSIPro-qtpys3-<commit>-full.bin` | The first flash over USB. It erases the settings |
+| `manifest.json` | An entry for each, with size and SHA-256. The Pro Micro entries stay |
+
+With a folder as its argument it writes there instead, to try it. It refuses a tree with changes, and it refuses the bench
+image that rolls back.
+
 ## Layout
 
 | Path | Owner |
@@ -356,6 +389,8 @@ simulated and cross-compiled; not run on a board.
 | `src/contract/contract_core.h` | DroidNet. Byte-identical across the RSeries/PSI/Flthy forks — **never edited here**. It is changed in the RSeries fork and copied, with its tests, at the commit `src/contract/CORE_PIN` names (`run.sh` stage 1h). |
 | `src/contract/ContractPSI.h` | DroidNet. PSI render layer; calls only pre-existing render primitives. |
 | `include/psi_vm.h`, `include/FastLED.h` | DroidNet. The animation interpreter with every upstream mode's bytecode, and the clean-room WS2812 driver. |
+| `src/mesh/`, `src/esp32/`, `boards/` | DroidNet. The ESP32 board: the parts without a chip, the parts that touch it, the board file. `src/esp32/shared/` is copied from the HoloLifter fork and **not edited here**. |
+| `scripts/` | DroidNet. `wdp_fw.py` (the version), `relay_update.py` (an update through a WCB), `esp32_release.sh` (the release images). |
 | `test/host/`, `test/simavr/` | DroidNet. The host suite and the simavr probes. |
 | `src/main.cpp`, `include/config.h`, `include/matrices.h` | Neil Hutchison and contributors, plus the small additive hooks listed in the README. |
 | `include/functions.h`, `include/preamble.h` | Downstream (C2B5 collection, not from Neil) — artifacts of the PlatformIO restructuring; upstream is a flat Arduino sketch. Contents are prototypes of Neil's functions. |
@@ -369,3 +404,5 @@ simulated and cross-compiled; not run on a board.
    the fork really is additive), then a live `!P*A` cue, then a seeded clock, then a pushed score,
    then the limits (full-field white at the ceiling on the supply in use), then the I2C image.
 3. Only then anywhere near a droid.
+4. The ESP32 board by `docs/BENCH_ESP32.md`, first of all whether the PSI feeds 5 V to RAW. Then the first release image.
+5. The update feature in DroidNet Signal Booster, from `docs/MESH_UPDATES.md`.

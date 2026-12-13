@@ -21,6 +21,13 @@ Target: SparkFun Pro Micro — **ATmega32U4 @ 16 MHz**.
   `@WDP1 {"type":"PSI Front","fw":"ddcaf71","caps":["droidnet.contract"]}` (`PSI Rear` with the
   jumper fitted). See the fork README, "WDP device announce".
 
+## The ESP32 board
+
+There is **no ESP32 image here yet**. One is released after `docs/BENCH_ESP32.md` has passed. It will be two files:
+`PSIPro-qtpys3-<commit>-full.bin` for the first flash over USB, and `PSIPro-qtpys3-<commit>.bin` for updates through a WCB.
+Neither is for a Pro Micro, and the `.hex` files above are not for an ESP32. `NOTICES-ESP32.txt` goes with both. See
+`docs/ESP32_SETUP.md`.
+
 ## Flashing via DroidNet
 
 Upload the `.hex`. DroidNet reads the ATmega32U4 signature, performs the 1200-baud

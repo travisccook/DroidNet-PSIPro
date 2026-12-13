@@ -24,6 +24,7 @@
 #   1p. the ESP32 adapters over stand-ins for the chip: the mesh (WCB_Client mock), the saved settings, updates and the
 #       trial of a new image, the LED sink's errors
 #   1q. the update receiver: a WCB relay's packets against a fake flash, every loss and every refusal
+#   1r. scripts/relay_update.py against a fake WCB: losses, repeats, delays, every refusal, and no claim without proof
 #   2. psi_vm.h decode-walk test (every VM program: known ops, in-bounds arities, reaches OP_END)
 #   3. (retired: the firmware-layer guards are timeline scenarios now, stage 6c, on the real main.cpp)
 #   4. command-buffer width guard (the longest v1.3 scored line is 102 chars)
@@ -222,6 +223,10 @@ echo "[1q] new firmware through a WCB relay: the receiver (fake flash)"
 "$CXX_SAN" -std=gnu++17 -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra \
     test_update_core.cpp -o "$T/psi_update_core"
 "$T/psi_update_core"
+echo "[1r] the sender of an update, scripts/relay_update.py (a fake WCB, fake time)"
+# Python's standard library only: the script imports pyserial when it opens a port, and nothing here does.
+python3 -B test_relay_update.py > "$T/relay_update.out" 2>&1 || { cat "$T/relay_update.out"; echo "FAIL: relay_update.py"; exit 1; }
+sed -n 's/^Ran \([0-9]* tests\).*/OK  \1/p' "$T/relay_update.out"
 echo "[2/9] psi_vm.h decode-walk test"
 # Structural check of every VM program (test/host/test_psi_vm.cpp): ops are known,
 # arities consume in-bounds bytes, every program reaches OP_END within its array. Built

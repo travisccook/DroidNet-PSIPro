@@ -1,0 +1,60 @@
+Notices for the ESP32 image of the DroidNet PSI Pro fork (PSIPro-qtpys3-<commit>.bin and its -full.bin)
+
+Keep this file with the image when you pass it on. It names the software of others that is linked into the image, and
+where its terms are. It says what was found in the packages the image is built with. It is not legal advice.
+
+
+1. The PSI Pro firmware and the DroidNet layer
+
+The firmware is by Neil Hutchison and contributors: https://github.com/nhutchison/PSIPro
+The DroidNet layer is Copyright (c) 2026 Travis Cook. Its terms are in LICENSE-DroidNet-Contract, in the source.
+Source, and how to build it: https://github.com/travisccook/DroidNet-PSIPro
+The commit an image was built from is in its file name.
+
+
+2. WCB_Client, version 1.20.0
+
+https://github.com/greghulette/WCBClient, commit 499fe6a295e9c707fd6b60f4b977a02fa3c3ede0. Its LICENSE file, in full:
+
+MIT License
+
+Copyright (c) 2026 Greg Hulette
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+3. The Arduino core for the ESP32, version 3.3.13
+
+https://github.com/espressif/arduino-esp32. Its package gives the licence as LGPL-2.1-or-later. The package holds no copy
+of the licence text. The text is in the project's repository:
+https://github.com/espressif/arduino-esp32/blob/3.3.13/LICENSE.md
+Some of its files carry other terms in their own headers, Apache-2.0 for one.
+
+
+4. ESP-IDF, release/v5.5, commit a45de8ccca1
+
+https://github.com/espressif/esp-idf. The image links it as compiled libraries, the Wi-Fi ones among them, from the
+package framework-arduinoespressif32-libs (made with https://github.com/espressif/esp32-arduino-lib-builder). That
+package also gives LGPL-2.1-or-later for itself. The ESP-IDF headers in it say Apache-2.0, and so does the project:
+https://github.com/espressif/esp-idf/blob/a45de8ccca1/LICENSE
+The bootloader in the -full.bin is ESP-IDF's as well.
+
+ESP-IDF contains software of others, under terms of their own: FreeRTOS, lwIP, Mbed TLS, wpa_supplicant and the C
+library are examples that are linked here. ESP-IDF lists them, with their copyright lines and licences:
+https://github.com/espressif/esp-idf/blob/a45de8ccca1/docs/en/COPYRIGHT.rst
