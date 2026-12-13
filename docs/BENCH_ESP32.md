@@ -11,6 +11,9 @@ Work from top to bottom. Stop at a failure that the later rows depend on.
 
 - A bare PSI Pro, not in a droid. A 5 V supply rated for 3 A, a voltmeter, a phone for videos.
 - Both boards: a QT Py ESP32-S3 #5426 and a #5700.
+- For each, a Schottky diode of 1 A or more, for example a 1N5817, in the wire from RAW (or VCC) to the QT Py's 5V pin. The band
+  points to the QT Py. This is Adafruit's instruction for a supply on that pin; it is not tested here. The jumper on the back of
+  the QT Py stays open.
 - A mesh with at least one WCB, firmware 7.1.2, and its USB port. A second WCB for row 5.1.
 - For row 2.2, a PSI with Neil Hutchison's original firmware to compare with.
 - `docs/ESP32_SETUP.md` for the wiring, the flash and the settings. `docs/MESH_UPDATES.md` for the updates.
@@ -30,7 +33,14 @@ commit. `mesh` shows the version after `fw=` and the slot after `slot=`.
 In the rows, `5` is the PSI's number. Lines that start with `;` or `?` go to the WCB's USB port, all others to the PSI's own
 USB port.
 
-**Brightness: 20 or less whenever USB powers the panel.** Anything brighter only on the 3 A supply.
+**Power.** This list is for the wiring **with the diode**. Do not work through it without one: USB and the PSI's supply are
+connected together in many rows.
+
+- The LEDs run on the PSI's supply only. On USB alone the QT Py runs and the panel is dark. That is right.
+- Switch on the PSI's supply first, then plug in USB. Unplug USB before you switch the supply off.
+- Where a row says **cut the PSI's power**, its USB cable has to be out. With USB in, the QT Py runs on.
+
+**Brightness:** 20, as a fresh board has it, until part 1 has passed. Anything brighter only on the 3 A supply.
 
 Record for each row: pass or fail, what was seen, the commit (`fw=`) and which QT Py. A short video helps.
 
@@ -45,13 +55,14 @@ Record for each row: pass or fail, what was seen, the commit (`fw=`) and which Q
 
 | # | Step | Expect | Result |
 | --- | --- | --- | --- |
-| 1.1 | Pro Micro out, PSI powered as in the droid. Measure the socket's RAW to GND, then VCC to GND | One of them is about 5 V. **Write down which.** If only VCC is: one wire from VCC to the QT Py's 5V pin | RAW: &nbsp; VCC: |
+| 1.1 | Pro Micro out, PSI powered as in the droid. Measure the socket's RAW to GND, then VCC to GND | One of them is about 5 V. **Write down which.** If only VCC is: the wire with the diode goes from VCC, not from RAW, to the QT Py's 5V pin | RAW: &nbsp; VCC: |
 | 1.2 | Flash the QT Py over USB, outside the PSI. Press Reset, open the USB port, type `mesh` | `mesh: off, it needs a password: mesh pw <password>`, then `name=PSIFront role=front`, the commit, `slot=app0` | |
-| 1.3 | Fit it, USB power only | The swipe runs, dim: 20 of 255 | |
-| 1.4 | `!P*A:i=solid,c=ff0000`, then `c=00ff00`, then `c=0000ff`, then `!**M:v=idle` | Red, green, blue, in that order. All 48 LEDs lit, none wrong. Then the swipe | |
-| 1.5 | Look closely at the swipe and at each solid colour for a minute | No flicker, no stray pixel. If there is: the data line is 3.3 V into 5 V LEDs, so add a level shifter (SN74LV1T34 or 74AHCT1G125) and repeat | |
-| 1.6 | `2P10`, unplug, plug in again. Then `2P20` | Still at 10 after the restart. Then 20 | |
-| 1.7 | Scope, if there is one: the data line | At least 280 µs low between two frames | |
+| 1.3 | Before the first power-up, all power off: look at the diode, or use the meter's diode test. Then fit the QT Py, **no USB**, switch on the PSI's supply, and measure GND to the QT Py's 5V pin | The band is toward the QT Py. The pin is a few tenths of a volt below 5 V. **0 V: switch off, the diode is the wrong way round** | 5V pin: |
+| 1.4 | The PSI's supply on, still no USB | The swipe runs, dim: 20 of 255 | |
+| 1.5 | Plug in USB, with the supply still on. `!P*A:i=solid,c=ff0000`, then `c=00ff00`, then `c=0000ff`, then `!**M:v=idle` | Red, green, blue, in that order. All 48 LEDs lit, none wrong. Then the swipe | |
+| 1.6 | Look closely at the swipe and at each solid colour for a minute | No flicker, no stray pixel. If there is: the data line is 3.3 V into 5 V LEDs, so add a level shifter (SN74LV1T34 or 74AHCT1G125) and repeat | |
+| 1.7 | `2P10`. Unplug USB, switch the PSI's supply off and on, plug USB in. Then `2P20` | Still at 10 after the restart. Then 20 | |
+| 1.8 | Scope, if there is one: the data line | At least 280 µs low between two frames | |
 
 ## 2. Native modes
 
@@ -60,8 +71,8 @@ Record for each row: pass or fail, what was seen, the commit (`fw=`) and which Q
 | 2.1 | `0T1` to `0T21`, `0T92` and `0T22`, one by one | Each mode draws, none stops or crashes the board | |
 | 2.2 | The same beside the original firmware, without `0T22` (a mode of this fork) | The same pictures at the same speed, front colours. The README lists the few differences that are meant | |
 | 2.3 | `psi role rear`, then `0T9` and `5T5`, then `4T1` | Rear colours at once. Address 5 works, address 4 does nothing | |
-| 2.4 | `psi role front`. A mode is running: **close the terminal**, then **pull the USB cable** (the PSI on its own supply) | The animation goes on both times, without a stop or a stutter | |
-| 2.5 | Start it on its own supply with no USB at all. Leave it for 10 minutes | It starts by itself and runs | |
+| 2.4 | `psi role front`. A mode is running: **close the terminal**, then **pull the USB cable**. The PSI's supply stays on | The animation goes on both times, without a stop or a stutter | |
+| 2.5 | Start it on the PSI's supply, with no USB at all. Leave it for 10 minutes | It starts by itself and runs | |
 
 ## 3. The mesh
 
@@ -109,7 +120,7 @@ PY
 | # | Step | Expect | Result |
 | --- | --- | --- | --- |
 | 5.1 | An animated mode for an hour, with heartbeats and commands between two WCBs all the time. Then `mesh` | No flicker, no stop, no restart. `lost: lines=0 answers=0`. The mesh is still up | |
-| 5.2 | During that hour, the USB port closed, then unplugged, then plugged in and opened again | The animation never stops | |
+| 5.2 | During that hour, the PSI's supply on all the time: close its USB port, unplug the cable, plug it in and open the port again | The animation never stops | |
 
 ## 6. Updates over the mesh
 
@@ -122,9 +133,9 @@ PY
 | 6.3 | Other firmware: `U` with the `firmware.bin` of any other ESP32-S3 program, and `--marker` with a text that is in that file | Without `--marker` the script refuses the file. With it, the image is sent, the board refuses it at the end, and the old version runs on | |
 | 6.4 | Load a show (4.2), then `;w5,!P*X`. Then `U` with a good image | The script sends idle first, so the update works | |
 | 6.5 | `U`, and press Ctrl-C at about 50 %. Then `U` with the same image again, to the end | The old firmware runs on and the panel comes back. **The second try works** | |
-| 6.6 | `U`, and pull the PSI's power at about 50 %. Power on, then `U` again | The old firmware starts. The second try works | |
-| 6.7 | `U`, and pull the PSI's power within the first seconds after it says `It runs ...` | The old firmware starts. Only if the trial was already over does the new one stay: note which | |
-| 6.8 | `U` with the rollbacktest image, the PSI's USB port open in a terminal | The new image never joins the mesh. After 30 s the old version is back by itself. The script says `FAILED` | |
+| 6.6 | The PSI's USB cable out. `U`, and cut the PSI's power at about 50 %. Power on, then `U` again | The old firmware starts. The second try works | |
+| 6.7 | The PSI's USB cable out. `U`, and cut the PSI's power within the first seconds after it says `It runs ...` | The old firmware starts. Only if the trial was already over does the new one stay: note which | |
+| 6.8 | The PSI's supply on, then its USB plugged in and open in a terminal. `U` with the rollbacktest image | The new image never joins the mesh. After 30 s the old version is back by itself. The script says `FAILED` | |
 | 6.9 | Right after the script says `The whole image is there`, cut the power of every WCB, the one on USB too. Wait a minute, switch them on, ask `;w5,#PSI` | The old version runs. The script has lost its WCB by then and says `NOT KNOWN` | |
 | 6.10 | Unplug the WCB's USB cable at about 50 % | The script says the port failed. The panel comes back within about 30 s, with the old version | |
 
@@ -132,8 +143,8 @@ PY
 
 | # | Step | Expect | Result |
 | --- | --- | --- | --- |
-| 7.1 | The other QT Py: rows 1.2 to 1.6, 2.1, 3.1 to 3.4, 4.2, 4.3, 6.1 and 6.8 | The same, with the same image | |
-| 7.2 | Both PSIs in the closed dome, on the droid's power: `;w<number>,#PSI` to each, 20 times | An answer every time. Note the distance to the nearest WCB | |
+| 7.1 | The other QT Py: rows 1.2 to 1.7, 2.1, 3.1 to 3.4, 4.2, 4.3, 6.1 and 6.8 | The same, with the same image | |
+| 7.2 | Both PSIs in the closed dome, on the droid's power, no USB: `;w<number>,#PSI` to each, 20 times | An answer every time. Note the distance to the nearest WCB | |
 | 7.3 | One update to each, dome closed | `DONE` both times. Note the time | Time: |
 | 7.4 | An hour of a show or animated modes, dome closed | No stop, no flicker. Feel the board, or measure it: warm is fine, too hot to touch is not. Nothing has worked loose | |
 

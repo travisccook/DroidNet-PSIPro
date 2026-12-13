@@ -9,6 +9,7 @@ mesh by itself, with no serial wire. If you keep the Pro Micro, you need nothing
 ## What you need
 
 - A QT Py ESP32-S3: **#5426** (8 MB flash) or **#5700** (4 MB flash, 2 MB PSRAM). One image is meant for both.
+- A **Schottky diode of 1 A or more**, for example a 1N5817. It goes in the 5 V wire (below).
 - A USB-C cable that carries data, and a computer.
 - A voltmeter, for one check before you fit it.
 - At least one WCB on the mesh, switched on and in range. This was written against WCB firmware 7.1.2.
@@ -19,12 +20,20 @@ Solder only these three. The USB connector is at the same end as the Pro Micro's
 
 | PSI Pro socket | QT Py pin |
 | --- | --- |
-| RAW | 5V |
+| RAW | 5V, **through the diode: the band toward the QT Py** |
 | GND, beside RAW | GND |
 | 4 (LED data) | TX (GPIO 5) |
 
-**Leave every other pin off.** In this socket the QT Py's A2 and A3 would land on ground, and 3V on reset. SDA and SCL
-would land on the I2C pins, which can carry 5 V. The ESP32 takes 3.3 V.
+**Leave every other pin off.** In this socket the QT Py's A2 and A3 would land on ground, 3V on reset, and MO, the pin
+after 3V, on VCC, which can be 5 V. SDA and SCL would land on the I2C pins, which can carry 5 V too. The ESP32 takes 3.3 V.
+
+**Do not leave the diode out.** It takes the place of the pin between RAW and 5V. This is Adafruit's instruction for this
+board, not something tested here: a supply on the 5V pin needs a diode, with the band (the cathode) on the pin's side
+([pinouts page](https://learn.adafruit.com/adafruit-qt-py-esp32-s3/pinouts)). The 5V pin is also an output. Without the diode, a
+connected USB cable feeds the PSI's 5 V and all that shares it, such as the droid's 5 V wiring.
+
+The QT Py has a diode of its own that keeps the PSI's 5 V away from the computer's USB port. Leave the jumper on the
+back of the QT Py open: bridged, it takes that protection away.
 
 Three pins do not hold the board well, and it has no mounting holes. Use a clip or tape.
 
@@ -37,15 +46,33 @@ Nobody has measured yet whether the PSI feeds 5 V to RAW or only to VCC.
 
 1. Take the Pro Micro out. Power the PSI as in the droid.
 2. Measure from the socket's GND, beside RAW, to **RAW**. Then to **VCC**.
-3. RAW is about 5 V: fit the QT Py as in the table.
-4. RAW is dead and VCC is about 5 V: do not solder the pin to RAW. Run one wire from VCC in the socket to the QT Py's 5V
-   pin.
+3. RAW is about 5 V: wire the QT Py as in the table.
+4. RAW is dead and VCC is about 5 V: connect nothing to RAW. Run one wire from VCC in the socket to the QT Py's 5V pin,
+   with the diode in it, the band toward the QT Py.
 5. Anything else, or more than 5.5 V: stop, and find out why.
 
-## Brightness and USB power
+After fitting, with **no USB cable in**, switch on the PSI's supply. Measure from GND to the QT Py's 5V pin: a few tenths
+of a volt below 5 V. If it is 0 V, the diode is probably the wrong way round.
 
-This panel can draw more than a USB port supplies. **Stay at 20 or less whenever USB powers the PSI.** A fresh board
-starts at 20 of 255.
+## USB and the PSI's supply
+
+**With the diode**, both may be connected at once:
+
+- Switch on the PSI's supply first, then plug in USB. Unplug USB before you switch the supply off. Otherwise the QT Py's
+  data pin drives a panel that has no power.
+- USB alone powers the QT Py and not the LEDs. **A dark panel on USB alone is right**, not a fault.
+- To restart the QT Py by cutting the power, take both away. With USB in, it runs on.
+
+**Without the diode, never connect both at once:**
+
+- Disconnect the PSI from the droid's supply before you plug in USB, and unplug USB before you connect it again.
+- USB then powers the panel too, and the panel can draw more than a USB port supplies. **Stay at 20 or less.** If you
+  saved a higher value, send `2P20` over the mesh before you disconnect the supply.
+
+## Brightness
+
+A fresh board starts at 20 of 255. Keep that until the panel has run well on the supply you will use. For
+anything brighter use a 5 V supply rated for 3 A.
 
 | Command | What it does |
 | --- | --- |
@@ -53,11 +80,9 @@ starts at 20 of 255.
 | `3P20` | Brightness 20 until the next restart, not saved. `3P0` goes back to the saved one |
 | `1P0` | Nothing: there is no pot on this board |
 
-If you saved a higher value for the droid, send `2P20` before you connect USB.
-
 ## The first flash, over USB
 
-Flash the QT Py outside the PSI if you can. Then nothing but the board draws power.
+Flash the QT Py before you fit it. If it is fitted already, read "USB and the PSI's supply" above first.
 
 1. Put the QT Py into its boot loader: hold **BOOT**, press and release **Reset**, let go of BOOT.
 2. Flash it, in one of two ways:
@@ -82,6 +107,8 @@ There is no released image yet. One comes after the bench.
 over. The other file, without `-full`, is only for updates over the mesh. The PlatformIO way leaves the settings alone.
 
 ## The console
+
+On a fitted board, switch on the PSI's supply before you plug in USB ("USB and the PSI's supply", above).
 
 Open the QT Py's USB port in any serial terminal, at 115200 baud. Each line ends with Enter. What was printed at start-up
 is gone if no terminal was open then. Type `mesh` to see the state at any time:
@@ -187,4 +214,4 @@ How it works, and what each answer means, is in `docs/MESH_UPDATES.md`.
 
 ## Going back
 
-Take the QT Py out, put the Pro Micro back in. The socket is not changed.
+Take the QT Py out with its diode, put the Pro Micro back in. The socket is not changed.

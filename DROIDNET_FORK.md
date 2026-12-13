@@ -360,6 +360,8 @@ For owners: `docs/ESP32_SETUP.md`. For whoever writes a sender of updates: `docs
 
 - One source, two boards. All that is new is behind `PSI_MESH`. The two Pro Micro images are byte-identical to those of
   `4ee332b` (stage 9c), so a change for the ESP32 cannot move the tight build.
+- The 5 V wire to the QT Py has a Schottky diode in it, as Adafruit asks for (not tested here). So USB does not light the
+  panel, and USB and the PSI's supply may be connected together. Without it, never both at once.
 - Every look is in, and a show holds 32 sections. The announce says `contract.1.4`, without the `s`.
 - Commands come from the mesh or the USB port; the settings come from USB only. No I2C, no serial header, no pot, no jumper.
 - Mesh callbacks run on another task. They only put a line or a packet in a queue; `loop()` does the rest.

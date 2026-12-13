@@ -53,14 +53,18 @@ Adafruit QT Py ESP32-S3: **#5426** (8 MB flash) or **#5700** (4 MB flash, 2 MB P
 
 | PSI Pro socket | QT Py pin | GPIO |
 | --- | --- | --- |
-| RAW | 5V | - |
+| RAW | 5V, through a Schottky diode (below) | - |
 | GND, beside RAW | GND | - |
 | 4 (LED data) | TX | 5 |
 
-No other header pin is fitted. A2, A3 and 3V would land on ground, ground and reset.
+No other header pin is fitted. A2, A3, 3V and MO would land on ground, ground, reset and VCC.
 
+- **Added after the Task 8 review, 2026-12-12:** a Schottky diode of 1 A or more (a 1N5817, for example) in the wire from RAW
+  or VCC to the 5V pin, band toward the QT Py, because that pin is also USB's 5 V output and would otherwise feed the
+  PSI and the droid's 5 V wiring. This is Adafruit's instruction, not tested here. The jumper on the QT Py's back stays
+  open.
 - **Open until measured:** whether the PSI feeds 5 V to RAW or only to VCC. If only VCC, one wire runs from the VCC
-  socket pin to the QT Py's 5V pin. The firmware is the same either way.
+  socket pin, through the diode, to the QT Py's 5V pin. The firmware is the same either way.
 - LED data is 3.3 V into 5 V LEDs, slightly under the WS2812 spec. If the bench shows flicker, add a level shifter
   (SN74LV1T34 or 74AHCT1G125) in the data line.
 - The QT Py has no mounting holes and only three pins hold it, so it needs a clip, tape or extra unused pins.
@@ -126,7 +130,8 @@ selects an image.
 
 A fresh board starts at **20 of 255**, the value the firmware already uses as its default. `2P<n>` sets and saves it
 and `3P<n>` sets it for now, both capped at 200 as today. `1P0` ("use the pot") is ignored, because an unconnected
-pin reads as noise. USB can light the panel, so the README's warning stays: 20 or less on USB power.
+pin reads as noise. With the diode (Hardware, above) USB does not light the panel. Without it USB can, and then the
+README's warning holds: 20 or less.
 
 ### Setup
 
@@ -219,7 +224,7 @@ Before hardware:
 
 On the bench, on a bare PSI, in this order:
 
-1. 5 V path measured. Board boots on USB, panel dim, colours right.
+1. 5 V path and diode measured. Board boots on USB; on the PSI's supply the panel is dim and the colours are right.
 2. Native modes against the original firmware.
 3. Joins the mesh and shows in `?WDP,LIST`; `;wPSIFront,4T5` runs.
 4. Live looks, then a 32-section show with verify, then the six looks.
