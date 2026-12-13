@@ -17,7 +17,7 @@ mesh by itself, with no serial wire. If you keep the Pro Micro, you need nothing
 
 ## Two socket pins and a 5 V wire
 
-Solder header pins to the QT Py for these two only. The USB connector is at the same end as the Pro Micro's.
+The board needs these two. Four more may be fitted to hold it (below). The USB connector is at the same end as the Pro Micro's.
 
 | PSI Pro socket | QT Py pin |
 | --- | --- |
@@ -38,8 +38,22 @@ the PSI's back board, the 5 V goes to VCC and nothing visible joins RAW
 ([MaxStang's build log](https://astromech.net/forums/showthread.php?19970-x&p=539528#post539528)). The boards that were sold
 were not checked.
 
-**Leave every other pin off.** In this socket the QT Py's A2 and A3 would land on ground, 3V on reset, and MO, the pin
-after 3V, on VCC, which can be 5 V. SDA and SCL would land on the I2C pins, which can carry 5 V too. The ESP32 takes 3.3 V.
+**Four more pins may be fitted, only to hold the board.** That makes three on each side:
+
+| PSI Pro socket | QT Py pin |
+| --- | --- |
+| GND and GND, above 2 | A2 and A3 |
+| A3 | MI |
+| A2 | SCK |
+
+- Flash this firmware before the board goes into the socket. It never drives these four. Another program might, and A2 and A3
+  are joined to ground here: take the board out before you load one.
+- Neither PSI firmware uses the socket's A2 and A3. Measure them first (below), because the boards that were sold were not checked.
+- MI is next to MO, which must not touch VCC. Look for a solder bridge between the two.
+
+**Leave all the others off: 5V, 3V, MO, RX, SDA, SCL, A0 and A1.** MO would land on VCC, which can be 5 V, and RX on the
+brightness pot, which can reach 5 V. SDA and SCL would land on the I2C pins, A0 and A1 on the serial pins: these can carry 5 V
+too. The ESP32 takes 3.3 V. 3V is a supply output and would land on reset.
 
 **There are two ways to bring in the 5 V. Use one, not both.** Which is better is open until the boards have been looked at
 and tried.
@@ -59,7 +73,7 @@ connected USB cable feeds the PSI's 5 V and all that shares it, such as the droi
 The QT Py has a diode of its own that keeps the PSI's 5 V away from the computer's USB port. Leave the jumper on the
 back of the QT Py open: bridged, it takes that protection away.
 
-Two pins do not hold the board well, and it has no mounting holes. Use a clip or tape.
+The QT Py has no mounting holes, and two pins alone do not hold it well. Even with the four extra pins, add a clip or tape.
 
 The serial and I2C data pins, the brightness pot and the front/rear jumper do nothing with this board. The role and
 the brightness are settings instead (below).
@@ -69,7 +83,8 @@ the brightness are settings instead (below).
 1. Take the Pro Micro out. Power the PSI as in the droid.
 2. Measure from a GND pin to the **+5** pin you will use. It has to be about 5 V.
 3. Anything else, or more than 5.5 V: stop, and find out why.
-4. Switch the supply off before you fit the QT Py and its wire.
+4. If you fit MI and SCK: measure the socket's **A3** and **A2** to GND. Both have to be about 0 V. If not, leave those two off.
+5. Switch the supply off before you fit the QT Py and its wire.
 
 After fitting, with **no USB cable in**, switch on the PSI's supply. Measure from GND to the QT Py's 5V pin: a few tenths
 of a volt below 5 V. If it is 0 V, the diode is probably the wrong way round, or the wire has no contact.

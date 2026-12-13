@@ -59,6 +59,7 @@ Record for each row: pass or fail, what was seen, the commit (`fw=`) and which Q
 | # | Step | Expect | Result |
 | --- | --- | --- | --- |
 | 1.1 | Pro Micro out, PSI powered as in the droid. Measure the +5 header pin you will use to GND. For the record, also the socket's RAW and VCC to GND | The +5 pin is about 5 V, and not above 5.5 V. VCC is probably the same and RAW probably dead; the wiring needs neither | +5: &nbsp; RAW: &nbsp; VCC: |
+| 1.1a | Only if the four extra pins are fitted: measure the socket's A3 and A2 to GND, and check with the meter that the QT Py's MI and MO are not joined | Both about 0 V, and no bridge. If not, leave MI and SCK off | A3: &nbsp; A2: |
 | 1.2 | Flash the QT Py over USB, outside the PSI. Press Reset, open the USB port, type `mesh` | `mesh: off, it needs a password: mesh pw <password>`, then `name=PSIFront role=front`, the commit, `slot=app0` | |
 | 1.3 | Before the first power-up, all power off: look at the diode, or use the meter's diode test. Then fit the QT Py, **no USB**, switch on the PSI's supply, and measure GND to the QT Py's 5V pin | The band is toward the QT Py. The pin is a few tenths of a volt below 5 V. **0 V: switch off. The diode is the wrong way round, or the wire has no contact** | 5V pin: |
 | 1.4 | The PSI's supply on, still no USB | The swipe runs, dim: 20 of 255 | |
