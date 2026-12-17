@@ -1,6 +1,6 @@
 # Bench record: the ESP32 PSI on the WCB mesh
 
-**Status: started 2026-12-17.** A #5426 is in the droid's front PSI. Rows 1.2, 3.1, 3.2 and 3.4 to 3.6 passed; parts 1 and
+**Status: started 2026-12-17.** A #5426 is in the droid's front PSI. Rows 1.2, 3.1, 3.2, 3.4 to 3.6, 6.1 and 6.1a passed; parts 1 and
 2 on the panel itself are still open. No Pro Micro image of this fork has run on a PSI Pro (`docs/BENCH_R1.md` and
 `docs/BENCH_R2.md` are not run either), so step 2 tests the fork as well as the port. Until every row has a result, the
 rest of what is said about the ESP32 build comes from tests on a computer and the compiler. **No ESP32 image is released
@@ -130,8 +130,8 @@ PY
 
 | # | Step | Expect | Result |
 | --- | --- | --- | --- |
-| 6.1 | `U` with a good image of another commit | The panel goes dark. `Sent ... in ... min ... s`. Then `DONE`, the new version and the other slot. All settings are kept. **Write down the time** and how often it went back | Time: |
-| 6.1a | During 6.1, the PSI's own USB port open in a terminal that connects again by itself after the restart (`pio device monitor`) | `update: new firmware confirmed`. **Write down how many seconds after the script's `It runs ...` it comes.** Expected: 0, or before it, because the script's `#PSI` ends the trial. A line printed before the terminal was back is lost: write that down | Seconds: |
+| 6.1 | `U` with a good image of another commit | The panel goes dark. `Sent ... in ... min ... s`. Then `DONE`, the new version and the other slot. All settings are kept. **Write down the time** and how often it went back | Pass, 2026-12-17, board 4 (#5426), from `db231d9` (app0) to `49285b0` (app1), sent with the Signal Booster's `tools/mesh_ota_send.py` on c2-body through WCB 1. Time: **437 s** in all, the data 389 s, about 11 losses resent between 300 and 460 KB. It did not go back. Settings kept: `mesh: up`, id 4, `oct=22:55`, `pw=set` |
+| 6.1a | During 6.1, the PSI's own USB port open in a terminal that connects again by itself after the restart (`pio device monitor`) | `update: new firmware confirmed`. **Write down how many seconds after the script's `It runs ...` it comes.** Expected: 0, or before it, because the script's `#PSI` ends the trial. A line printed before the terminal was back is lost: write that down | Pass: `update: started` 16:33:03, `update: complete, restarting` 16:39:28, `update: new firmware confirmed` 16:39:36. Seconds: **8 after the restart**. The sender was `mesh_ota_send.py`, which prints no `It runs` |
 | 6.2 | A restart during the trial: `U` with the rollbacktest image, whose trial lasts the whole 30 s (the first command from the mesh ends a good image's). After the restart, open the PSI's USB port at once and type `mesh restart` | Refused: `ERROR new firmware is on trial, try again in 30 s`. After the 30 s the old version is back | |
 | 6.3 | Other firmware: `U` with the `firmware.bin` of any other ESP32-S3 program, and `--marker` with a text that is in that file | Without `--marker` the script refuses the file. With it, the image is sent, the board refuses it at the end, and the old version runs on | |
 | 6.4 | Load a show (4.2), then `;w5,!P*X`. Then `U` with a good image | The script sends idle first, so the update works | |
