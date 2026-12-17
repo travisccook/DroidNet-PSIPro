@@ -1,9 +1,9 @@
 # Bench record: the ESP32 PSI on the WCB mesh
 
-**Status: started 2026-12-17, row 1.2 passed.** The image has been flashed to a #5426 and its console answers. Nothing
-has run on a PSI Pro yet, and no image of this fork at all has run on a PSI Pro
-(`docs/BENCH_R1.md` and `docs/BENCH_R2.md` are not run either). So step 2 tests the fork as well as the port. Until every row
-has a result, every claim about the ESP32 build is about tests on a computer and the compiler. **No ESP32 image is released
+**Status: started 2026-12-17.** A #5426 is in the droid's front PSI. Rows 1.2, 3.1, 3.2 and 3.4 to 3.6 passed; parts 1 and
+2 on the panel itself are still open. No Pro Micro image of this fork has run on a PSI Pro (`docs/BENCH_R1.md` and
+`docs/BENCH_R2.md` are not run either), so step 2 tests the fork as well as the port. Until every row has a result, the
+rest of what is said about the ESP32 build comes from tests on a computer and the compiler. **No ESP32 image is released
 before this list has passed.**
 
 Work from top to bottom. Stop at a failure that the later rows depend on.
@@ -80,12 +80,12 @@ Record for each row: pass or fail, what was seen, the commit (`fw=`) and which Q
 
 | # | Step | Expect | Result |
 | --- | --- | --- | --- |
-| 3.1 | `mesh pw`, `mesh oct`, `mesh q`, `mesh id 5`, `mesh restart`; then `mesh`. Use a number above the WCB count | `mesh: up`, `pw=set`. The password is nowhere on the screen | |
-| 3.2 | `?WDP,LIST` after a minute, then `?WDP,5` | `PSIFront`, platform `client`. The detail shows the commit, `qtpys3` and `droidnet.contract contract.1.4 psi.front` | |
+| 3.1 | `mesh pw`, `mesh oct`, `mesh q`, `mesh id 5`, `mesh restart`; then `mesh`. Use a number above the WCB count | `mesh: up`, `pw=set`. The password is nowhere on the screen | Pass, 2026-12-17, #5426 in the droid's front PSI, number 4: `mesh: up`, `pw=set`, `oct=22:55`. The password went in by script and was not shown |
+| 3.2 | `?WDP,LIST` after a minute, then `?WDP,5` | `PSIFront`, platform `client`. The detail shows the commit, `qtpys3` and `droidnet.contract contract.1.4 psi.front` | Pass: in the WDP list as 4 `PSIFront`, `db231d9`, `qtpys3`, caps `droidnet.contract contract.1.4 psi.front`, under a minute after the restart |
 | 3.3 | `;wPSIFront,4T5`, then `;wPSIFront,4T1` | Mode 5, then the swipe | |
-| 3.4 | `;w5,#PSI`, then `;w5,#PSZQ` | `#PS:INFO ver=... board=qtpys3 slot=app0`, then `#PS:NODE id=5 name=PSIFront role=front ...` | |
-| 3.5 | `;w5,#PSR` | The board restarts and is back on the mesh | |
-| 3.6 | `;w5,!PFQ:r=0` | `!PFq:ver=1.4,rel=2,cap=32,n=0,ok=0,bpm=0` | |
+| 3.4 | `;w5,#PSI`, then `;w5,#PSZQ` | `#PS:INFO ver=... board=qtpys3 slot=app0`, then `#PS:NODE id=5 name=PSIFront role=front ...` | Pass (board 4): `#PS:INFO ver=db231d9 board=qtpys3 slot=app0`, then `#PS:NODE id=4 name=PSIFront role=front ch=1 q=3`, each within 20 ms. The Signal Booster's `/api/wcb/command` does not take them as answers and reports a timeout; they are in its log |
+| 3.5 | `;w5,#PSR` | The board restarts and is back on the mesh | Pass (board 4): the QT Py's USB port dropped and came back; it answered `#PSI` again 15 s later |
+| 3.6 | `;w5,!PFQ:r=0` | `!PFq:ver=1.4,rel=2,cap=32,n=0,ok=0,bpm=0` | Pass (board 4): `!PFq:ver=1.4,rel=2,cap=32,n=0,ok=0,bpm=0` |
 | 3.7 | `mesh name MyPSI`, then `psi role rear`, then `mesh` | `name=MyPSI role=rear`: **a name of your own stays when the role changes** | |
 | 3.8 | `mesh name PSIRear`, then `psi role front`, then `mesh` | `name=PSIFront role=front`: a default name goes with the role | |
 | 3.9 | Two PSIs on one mesh, front and rear, each with its own number: `0T5`, `4T6`, `5T1` sent to all from a WCB | Both, then only the front, then only the rear | |
