@@ -1,6 +1,7 @@
 # Bench record: the ESP32 PSI on the WCB mesh
 
-**Status: not run.** No ESP32 image of this fork has run on a board, and no image of this fork at all has run on a PSI Pro
+**Status: started 2026-12-17, row 1.2 passed.** The image has been flashed to a #5426 and its console answers. Nothing
+has run on a PSI Pro yet, and no image of this fork at all has run on a PSI Pro
 (`docs/BENCH_R1.md` and `docs/BENCH_R2.md` are not run either). So step 2 tests the fork as well as the port. Until every row
 has a result, every claim about the ESP32 build is about tests on a computer and the compiler. **No ESP32 image is released
 before this list has passed.**
@@ -11,9 +12,7 @@ Work from top to bottom. Stop at a failure that the later rows depend on.
 
 - A bare PSI Pro, not in a droid. A 5 V supply rated for 3 A, a voltmeter, a phone for videos.
 - Both boards: a QT Py ESP32-S3 #5426 and a #5700.
-- For each, one of the two 5 V wirings in `docs/ESP32_SETUP.md`: a wire to the BAT pad, or a diode to the 5V pin. Write down which.
-  With the BAT pad, read "the diode" below as the one on the board.
-- For the 5V pin: a Schottky diode of 1 A or more, for example a 1N5817, in the wire from the PSI's +5 pin. The band
+- For each: a Schottky diode of 1 A or more, for example a 1N5817, in the wire from the PSI's +5 pin. The band
   points to the QT Py. This is Adafruit's instruction for a supply on that pin; it is not tested here. The jumper on the back of
   the QT Py stays open.
 - A mesh with at least one WCB, firmware 7.1.2, and its USB port. A second WCB for row 5.1.
@@ -48,10 +47,9 @@ Record for each row: pass or fail, what was seen, the commit (`fw=`) and which Q
 
 | | |
 | --- | --- |
-| Date | |
-| Commit | |
-| QT Py (#5426 or #5700) | |
-| 5 V wiring (BAT pad, or 5V pin with diode) | |
+| Date | 2026-12-17 |
+| Commit | db231d9 |
+| QT Py (#5426 or #5700) | #5426 |
 | WCB firmware | |
 
 ## 1. Power, first flash, colours
@@ -60,7 +58,7 @@ Record for each row: pass or fail, what was seen, the commit (`fw=`) and which Q
 | --- | --- | --- | --- |
 | 1.1 | Pro Micro out, PSI powered as in the droid. Measure the +5 header pin you will use to GND. For the record, also the socket's RAW and VCC to GND | The +5 pin is about 5 V, and not above 5.5 V. VCC is probably the same and RAW probably dead; the wiring needs neither | +5: &nbsp; RAW: &nbsp; VCC: |
 | 1.1a | Only if the four extra pins are fitted: measure the socket's A3 and A2 to GND, and check with the meter that the QT Py's MI and MO are not joined | Both about 0 V, and no bridge. If not, leave MI and SCK off | A3: &nbsp; A2: |
-| 1.2 | Flash the QT Py over USB, outside the PSI. Press Reset, open the USB port, type `mesh` | `mesh: off, it needs a password: mesh pw <password>`, then `name=PSIFront role=front`, the commit, `slot=app0` | |
+| 1.2 | Flash the QT Py over USB, outside the PSI. Press Reset, open the USB port, type `mesh` | `mesh: off, it needs a password: mesh pw <password>`, then `name=PSIFront role=front`, the commit, `slot=app0` | Pass, #5426, 2026-12-17: `fw=db231d9 board=qtpys3 slot=app0`, the rest as expected |
 | 1.3 | Before the first power-up, all power off: look at the diode, or use the meter's diode test. Then fit the QT Py, **no USB**, switch on the PSI's supply, and measure GND to the QT Py's 5V pin | The band is toward the QT Py. The pin is a few tenths of a volt below 5 V. **0 V: switch off. The diode is the wrong way round, or the wire has no contact** | 5V pin: |
 | 1.4 | The PSI's supply on, still no USB | The swipe runs, dim: 20 of 255 | |
 | 1.5 | Plug in USB, with the supply still on. `!P*A:i=solid,c=ff0000`, then `c=00ff00`, then `c=0000ff`, then `!**M:v=idle` | Red, green, blue, in that order. All 48 LEDs lit, none wrong. Then the swipe | |

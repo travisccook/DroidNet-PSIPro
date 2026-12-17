@@ -1,6 +1,6 @@
 # Setting up the ESP32 PSI
 
-**Not tested on hardware.** No ESP32 image of this fork has run on a board. Everything here comes from the source, the
+**Not tested on a PSI yet.** The image has been flashed to a #5426 and its console answers (2026-12-17). Everything else here comes from the source, the
 data sheets and tests on a computer. `docs/BENCH_ESP32.md` is the list of what has to be tried, and the place to record it.
 
 This is for a PSI Pro whose Pro Micro is replaced by an **Adafruit QT Py ESP32-S3**. The PSI is then a node of the WCB
@@ -9,7 +9,7 @@ mesh by itself, with no serial wire. If you keep the Pro Micro, you need nothing
 ## What you need
 
 - A QT Py ESP32-S3: **#5426** (8 MB flash) or **#5700** (4 MB flash, 2 MB PSRAM). One image is meant for both.
-- A **Schottky diode of 1 A or more**, for example a 1N5817, for the 5 V wire. You need none if you use the BAT pad (below).
+- A **Schottky diode of 1 A or more**, for example a 1N5817, for the 5 V wire.
 - A USB-C cable that carries data, and a computer.
 - A voltmeter, for one check before you fit it.
 - A wire for the 5 V, with a Dupont socket on one end for the PSI's +5 pin.
@@ -30,7 +30,7 @@ The 5 V comes by a wire, from a pin on the back of the PSI that is marked **+5**
 
 | PSI Pro header | QT Py |
 | --- | --- |
-| A spare **+5** pin: the middle column of SERIAL, or the +5 row of I2C | 5V **through a diode, the band toward the QT Py**; or the **BAT** pad, with no diode (below) |
+| A spare **+5** pin: the middle column of SERIAL, or the +5 row of I2C | 5V **through a diode, the band toward the QT Py** |
 
 These are the pins the PSI's own instructions power it by. Its supply can stay on one of them, and the wire goes on another.
 On many boards the +5 pins are red. Go by the printed +5, not by the colour.
@@ -57,17 +57,11 @@ were not checked.
 brightness pot, which can reach 5 V. SDA and SCL would land on the I2C pins, A0 and A1 on the serial pins: these can carry 5 V
 too. The ESP32 takes 3.3 V. 3V is a supply output and would land on reset.
 
-**There are two ways to bring in the 5 V. Use one, not both.** Which is better is open until the boards have been looked at
-and tried.
+**The 5 V goes to the 5V pin, through a diode in the wire.** The owner chose this on 2026-12-17, with a #5426 in hand. The
+board also has BAT and GND pads on its back, a 3 V to 6 V input with its own diode, but they are awkward to reach once the
+board sits in the socket. They are not used here.
 
-- **5V pin, with a diode in the wire.**
-- **BAT pad on the back, with no extra part.** Run the wire from +5 to BAT and leave the 5V pin open. Adafruit gives BAT as
-  a 3 V to 6 V input with diode protection. In its board file for the #5426, a Schottky diode on the board (D2) leads from BAT
-  to the 5V pin's line. The #5700's file was not checked: find the pad marked BAT on the back before you solder.
-
-Where this guide says "with the diode", the BAT pad counts too.
-
-**On the 5V pin, do not leave the diode out.** It goes in the wire. This is Adafruit's instruction for this board,
+**Do not leave the diode out.** It goes in the wire. This is Adafruit's instruction for this board,
 not something tested here: a supply on the 5V pin needs a diode, with the band (the cathode) on the pin's side
 ([pinouts page](https://learn.adafruit.com/adafruit-qt-py-esp32-s3/pinouts)). The 5V pin is also an output. Without the diode, a
 connected USB cable feeds the PSI's 5 V and all that shares it, such as the droid's 5 V wiring.

@@ -53,15 +53,15 @@ Adafruit QT Py ESP32-S3: **#5426** (8 MB flash) or **#5700** (4 MB flash, 2 MB P
 
 | PSI Pro | QT Py pin | GPIO |
 | --- | --- | --- |
-| A +5 pin of the SERIAL or I2C header, by a wire | 5V through a Schottky diode, or the BAT pad (below) | - |
+| A +5 pin of the SERIAL or I2C header, by a wire | 5V through a Schottky diode (below) | - |
 | Socket: GND, beside RAW | GND | - |
 | Socket: 4 (LED data) | TX | 5 |
 
 Four more header pins may be fitted only to hold the board: A2 and A3 (on ground), MI and SCK (on the socket's A3 and A2,
 unused). The firmware must never drive GPIO 9, 8, 37 or 36. No other pin is fitted: MO would land on VCC, 3V on reset.
 
-- **Open, 2026-12-12:** the 5 V can go to the BAT pad on the back instead, which has a diode on the board. The owner
-  decides with the board in hand. Both ways are in `docs/ESP32_SETUP.md`.
+- **Decided, 2026-12-17:** the 5V pin with a diode in the wire, not the BAT pad on the back. The owner chose it with a
+  #5426 in hand: the BAT pads are awkward to reach once the board is in the socket.
 - **Added after the Task 8 review, 2026-12-12:** a Schottky diode of 1 A or more (a 1N5817, for example) in the 5 V wire
   to the 5V pin, band toward the QT Py, because that pin is also USB's 5 V output and would otherwise feed the
   PSI and the droid's 5 V wiring. This is Adafruit's instruction, not tested here. The jumper on the QT Py's back stays
