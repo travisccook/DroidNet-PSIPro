@@ -47,11 +47,12 @@ static void a_native_command_over_i2c_runs() {
 // A child plays `was` from 1000 ms, then takes "0T<now>" from I2C: inside the first show() at or
 // after `from` (inShow), or between two passes at ms `from`. It reports when the command came and
 // every place the VM was at after a pass from then on, while `now` was the mode.
-static void modeOverMode(int was, int now, uint32_t from, bool inShow, int fd) {
+enum { BETWEEN = 0, IN_SHOW = 1, IN_CLEAR = 2 };   // where the line lands
+static void modeOverMode(int was, int now, uint32_t from, int inShow, int fd) {
   char a[16], b[16]; snprintf(a, sizeof a, "0T%d", was); snprintf(b, sizeof b, "0T%d", now);
   boot();
   at(1000, a);
-  if (inShow) atI2cInShow(from, b); else atI2c(from, b);
+  if (inShow == IN_SHOW) atI2cInShow(from, b); else if (inShow == IN_CLEAR) atI2cInClear(from, b); else atI2c(from, b);
   std::vector<const uint8_t*> seen;
   uint32_t t0 = inShow ? 0 : from;
   for (uint32_t t = 1; t <= from + 6000; t++) {
@@ -67,7 +68,7 @@ static void modeOverMode(int was, int now, uint32_t from, bool inShow, int fd) {
   out += "\n";
   (void)!write(fd, out.c_str(), out.size());
 }
-static std::string modeOverModeChild(int was, int now, uint32_t from, bool inShow) {
+static std::string modeOverModeChild(int was, int now, uint32_t from, int inShow) {
   int p[2]; std::string out;
   if (pipe(p) != 0) return out;
   fflush(stdout);
@@ -79,15 +80,23 @@ static std::string modeOverModeChild(int was, int now, uint32_t from, bool inSho
   close(p[0]); int st; waitpid(pid, &st, 0);
   return out;
 }
-static void an_i2c_mode_command_inside_a_show_leaves_the_vm_to_the_new_mode() {
+static void modePairs(int where, const char* whereName);
+static void an_i2c_mode_command_inside_a_show_leaves_the_vm_to_the_new_mode() { modePairs(IN_SHOW, "show"); }
+// The same for a line that lands inside a FastLED.clear(): the step it interrupts may show nothing at all (the
+// blank step of the radar, a loop start, the end of a program), and such a step stored its place over the new
+// mode's too: the old program's frames under the new mode's number.
+static void an_i2c_mode_command_inside_a_clear_leaves_the_vm_to_the_new_mode() { modePairs(IN_CLEAR, "clear"); }
+static void modePairs(int where, const char* whereName) {
   // every mode a command can name: the bytecode modes, and the ones still drawn by upstream's code
   static const int kModes[] = {2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 92};
   unsigned pairs = 0, held = 0, places = 0;
   for (const uint32_t from : {1235u, 1700u, 2300u, 3100u}) for (int was : kModes) for (int now : kModes) {
-    const std::string in = modeOverModeChild(was, now, from, true);
+    const std::string in = modeOverModeChild(was, now, from, where);
     unsigned long t0 = 0; int used = 0;
-    CHECK(sscanf(in.c_str(), "%lu%n", &t0, &used) == 1 && t0 >= from && t0 < from + 1200, "0T%d: a show from %u ms on took the line (%s)", was, from, in.c_str());
-    const std::string between = modeOverModeChild(was, now, (uint32_t)t0, false);
+    const bool took = sscanf(in.c_str(), "%lu%n", &t0, &used) == 1 && t0 >= from;
+    if (where == IN_CLEAR && !(took && t0)) continue;   // a mode that clears nothing in the 6 s watched: nothing to land in
+    CHECK(took && t0 < from + 1200, "0T%d: a %s from %u ms on took the line (%s)", was, whereName, from, in.c_str());
+    const std::string between = modeOverModeChild(was, now, (uint32_t)t0, BETWEEN);
     const size_t sp = between.find(' ');
     const std::string allowed = sp == std::string::npos ? std::string("\n") : between.substr(sp);   // " a b c\n"
     pairs++; bool ok = true;
@@ -97,14 +106,15 @@ static void an_i2c_mode_command_inside_a_show_leaves_the_vm_to_the_new_mode() {
       char h[24]; snprintf(h, sizeof h, " %lx", pc);
       const size_t at = allowed.find(h);
       if (at == std::string::npos || (allowed[at + strlen(h)] != ' ' && allowed[at + strlen(h)] != '\n')) {
-        if (ok) CHECK(false, "0T%d, then I2C 0T%d inside the show at %lu ms: the VM is at a place (%lx) the program of mode %d never has "
-                             "when the command comes between two passes", was, now, t0, pc, now);
+        if (ok) CHECK(false, "0T%d, then I2C 0T%d inside the %s at %lu ms: the VM is at a place (%lx) the program of mode %d never has "
+                             "when the command comes between two passes", was, now, whereName, t0, pc, now);
         ok = false;
       }
     }
     if (ok) held++;
   }
-  CHECK(pairs == 4 * 441 && held == pairs && places > pairs, "%u of %u mode pairs leave the VM to the new mode (%u places checked)", held, pairs, places);
+  // every pair inside a show; inside a clear, the pairs whose first mode clears (9 of the 21 modes never do)
+  CHECK(pairs == (where == IN_SHOW ? 4 * 441 : 4 * 12 * 21) && held == pairs && places > pairs, "%u of %u mode pairs leave the VM to the new mode (%u places checked)", held, pairs, places);
 }
 // A native command after a '!' line that names the same mode still runs, and the owner's 3P works.
 static void natives_run_after_contract_lines() {
@@ -118,6 +128,14 @@ static void natives_run_after_contract_lines() {
   for (const Frame& f : between(2600, 4000)) if (f.lit && f.scale == 80) at80 = true;
   CHECK(at80, "3P80 sets the brightness");
 }
+// A brightness cell that was never written (255 on a new Pro Micro) is not a brightness: 1P1 selects the internal
+// value, and that stays the compiled default, under the 200 the 2P command allows. Upstream ran such a board at 255.
+static void a_blank_brightness_cell_keeps_the_default() {
+  boot(0x00, 0xFF, 0xFF);
+  at(1000, "1P1"); at(1200, "0T17");
+  runTo(2000);
+  CHECK(shown(1900).allAre(RED) && shown(1900).scale == 20, "the panel is red at 20 (it is at %u)", shown(1900).scale);
+}
 // The announce: type and fw, no caps, so nothing takes this board for one that can run a show.
 static void the_announce_has_no_contract_tag() {
   boot();
@@ -130,6 +148,8 @@ static const Scenario kScenarios[] = {
   {"a_native_command_over_serial_runs", a_native_command_over_serial_runs},
   {"a_native_command_over_i2c_runs", a_native_command_over_i2c_runs},
   {"an_i2c_mode_command_inside_a_show_leaves_the_vm_to_the_new_mode", an_i2c_mode_command_inside_a_show_leaves_the_vm_to_the_new_mode},
+  {"an_i2c_mode_command_inside_a_clear_leaves_the_vm_to_the_new_mode", an_i2c_mode_command_inside_a_clear_leaves_the_vm_to_the_new_mode},
   {"natives_run_after_contract_lines", natives_run_after_contract_lines},
+  {"a_blank_brightness_cell_keeps_the_default", a_blank_brightness_cell_keeps_the_default},
   {"the_announce_has_no_contract_tag", the_announce_has_no_contract_tag},
 };

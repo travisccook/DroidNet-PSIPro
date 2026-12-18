@@ -18,7 +18,7 @@ build has no contract layer.
 - **MCU/toolchain:** ATmega32U4 (Sparkfun Pro Micro), clean-room WS2812 driver (`include/FastLED.h`).
   `platformio.ini` is checked in and builds out of the box. `pio run` (serial-only, shipped default,
   the build with the contract layer) links at 28,286 B of 28,672 B (98.7%). `pio run -e PSIPro-i2c`
-  links at 16,998 B (59.3%): it has the I2C intake and **no contract layer** (`PSI_NO_CONTRACT`),
+  links at 17,028 B (59.4%): it has the I2C intake and **no contract layer** (`PSI_NO_CONTRACT`),
   because the two do not fit this part together (29,954 B). `run.sh` stage 9b fails a build over
   28,416 B (serial-only) or 28,160 B (I2C), under 256 B or 128 B of worst-case stack headroom, or
   with any soft-float routine linked. R1 is built without six contract looks
@@ -55,9 +55,9 @@ build has no contract layer.
 
 **Release 2 status (2026-11-24).** The R2 line is `main` since 2026-11-24 (the owner's decision;
 host-tested only); R1 is `0e87a91`. On it: core CA2 (RSeries `9991f5a`), `vu` (Task F5), and an independent review whose five findings are closed, with one v1.4 rule for this board: no
-accent overlay starts over a pumped `vu`. The default image links at 28,372 B of flash (44 B under
+accent overlay starts over a pumped `vu`. The default image links at 28,376 B of flash (40 B under
 the gate of 28,416 B), 1,635 B of SRAM and 482 B of stack headroom (floor 256); the I2C image is
-unchanged. The query reply says `ver=1.4,rel=2` and the WDP caps `contract.1.4s`. Host-tested,
+17,028 B. (Both since the review of 2026-12-18, below; R2 as reviewed in November was 28,372 B and 16,998 B.) The query reply says `ver=1.4,rel=2` and the WDP caps `contract.1.4s`. Host-tested,
 simulated and cross-compiled; not run on a board. The R2 bench rows are `docs/BENCH_R2.md`.
 - Shared beat-brightness envelope (`envBright`) — identical across all three forks.
 - Pre-existing upstream `buildCommand()` out-of-bounds write — fixed in `src/main.cpp` (bounds-check
@@ -82,7 +82,7 @@ bytecode; 36 golden captures of the native modes (35 of them on the I2C build to
 against upstream v1.7 on the same mocks, on both builds, and 447 more on the I2C build with a
 command from inside a `show()`; the contract scenarios
 (`test_timeline.cpp`: the firmware's own `src/main.cpp`, scripted wire lines, assertions on the
-frames it latches): 124 on the default build, 6 on the build without the contract layer, 126 on each
+frames it latches): 124 on the default build, 8 on the build without the contract layer, 126 on each
 of two builds no environment links (every look; the contract with I2C); contract S9 and S11 as a
 property of the default build under 59 hostile scripts and 1,500 random streams
 (`test_property.cpp`); the scale and HSV oracles; the cross-compile of both builds with the flash,
@@ -387,6 +387,45 @@ and writes into a folder of its own, `firmware/esp32/`:
 
 With a folder as its argument it writes there instead, to try it. It refuses a tree with changes, and it refuses the bench
 image that rolls back.
+
+## The review of 2026-12-18
+
+A read of the whole tree: the firmware and the VM, the contract layer, the ESP32 and mesh code, the scripts and
+`run.sh`. Host-tested and cross-compiled; not run on a board.
+
+Fixed:
+
+- **A blank brightness cell.** `setup()` took the EEPROM's brightness cell as it read. On a board where `2P` was
+  never sent it reads 255, and `1P1` then ran the panel at 255: above the 200 that `2P` allows, and the ceiling of
+  a show armed there. Only 0 to 200 is taken now; otherwise the compiled default (20) stays. Upstream does the same
+  as before the fix, so this is on the README's list of differences. +4 B on the default image (28,376 B).
+- **The I2C build: a mode command inside a step that shows nothing.** The guard of November's finding 3 (a step
+  under which a mode was run stores nothing) was only set after a `show()`. A TWI interrupt in the `clear()` of a
+  blank step, at a loop start or at a program's end was not seen, and the step stored the old program's place under
+  the new mode. Every store asks the run count now (`VM_STALE()`, `include/psi_vm.h`). The few instructions
+  between the test and the store stay open: closing them needs interrupts off around the store. The default build
+  has no I2C intake and is not changed by this. Scenario: `an_i2c_mode_command_inside_a_clear_...`
+  (`timeline_nocontract.inc`), 1,008 mode pairs; 78 of them failed before.
+- **`run.sh` and `diff_upstream.sh` could pass without testing.** A scenario binary whose `--list` failed gave
+  "0 scenarios ok" (and "every R2 review finding is closed"); a harness that crashed in `diff_upstream.sh` read as
+  an expected difference; an empty `avr-size` or `avr-nm` passed the flash and no-float gates; the simavr bench
+  probe was not checked at all. Each fails now.
+- `visualizer/package.json` named a test file that does not exist.
+
+Found and left, each a decision for the owner:
+
+- **`millis()` after 49.7 days.** `checkDelay()`, `swipe()` and `globalTimeoutExpired()` compare `millis() >=
+  deadline`, as upstream does. A deadline set in the last tick before the counter wraps is never reached: the
+  bytecode modes, the meter and the contract's sparkle then stand still until a power cycle (about one start
+  phase in ten). The usual `(long)(millis() - deadline) >= 0` is +12 B, but alone it trades this for another
+  fault: `doNext` is only written while a mode runs, so after 24.9 days of the swipe a new mode would wait for
+  the other 24.9. A whole fix also has to keep `doNext` fresh, and that takes most of the 40 B left under the
+  gate.
+- **Shared core: `i=native:` with no digits is mode 0** (`_effectFromName`), which on the PSI is the panel off.
+  A damaged `native:l5` blacks the panel until the next look. The file is pinned (`CORE_PIN`); the fix belongs
+  in the RSeries repository.
+- **`avr_baseline.sha256` is not the same on every host for the I2C image** (the note in that file).
+- `2P65535` stores 255: `atoi` wraps on the 16-bit int. Not worth the flash.
 
 ## Layout
 

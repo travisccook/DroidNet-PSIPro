@@ -103,7 +103,9 @@ echo "[1h] shared core files match src/contract/CORE_PIN"
 CORE_REPO="${CORE_REPO:-../../../DroidNet-RSeriesLogics}"
 CORE_PIN="$(cat ../../src/contract/CORE_PIN)"
 if git -C "$CORE_REPO" cat-file -e "$CORE_PIN^{commit}" 2>/dev/null; then
-  for f in $(git -C "$CORE_REPO" show "$CORE_PIN:test/host/core-files.txt"); do
+  core_files="$(git -C "$CORE_REPO" show "$CORE_PIN:test/host/core-files.txt")"
+  [ -n "$core_files" ] || { echo "FAIL: $CORE_PIN lists no core files"; exit 1; }
+  for f in $core_files; do
     git -C "$CORE_REPO" show "$CORE_PIN:$f" | cmp -s - "../../$f" || { echo "FAIL: $f differs from $CORE_PIN"; exit 1; }
   done
   echo "    identical to ${CORE_PIN:0:7}"
@@ -426,10 +428,12 @@ echo "[6c] timeline scenarios: the firmware on the mocks, scripted wire timeline
     -I . -I native_mocks -I ../../include '-DWDP_FW="abcdef0"' test_timeline.cpp -o "$T/psi_timeline_nocontract"
 for bin in psi_timeline psi_timeline_nocontract psi_timeline_all psi_timeline_i2c; do
   n=0
-  for s in $("$T/$bin" --list); do
+  list="$("$T/$bin" --list)"   # its own statement: set -e does not see a failure inside a for's word list
+  for s in $list; do
     "$T/$bin" "$s" > "$T/scenario.out" 2>&1 || { cat "$T/scenario.out"; echo "FAIL: $bin $s"; exit 1; }
     n=$((n + 1))
   done
+  [ "$n" -gt 0 ] || { echo "FAIL: $bin listed no scenarios"; exit 1; }
   echo "      $bin: $n scenarios ok"
 done
 
@@ -531,13 +535,16 @@ AVR_BIN="${AVR_BIN:-$HOME/.platformio/packages/toolchain-atmelavr/bin}"
 gate() {  # <env> <max flash B> <min stack headroom B>
   elf="../../.pio/build/$1/firmware.elf"
   flash=$("$AVR_BIN/avr-size" "$elf" | awk 'NR==2 {print $1 + $2}')
+  [ -n "$flash" ] || { echo "FAIL: no size for $1 (avr-size $elf)"; exit 1; }
   head=$(python3 stack_report.py --elf "$elf" --objdump "$AVR_BIN/avr-objdump" \
          | sed -n 's/^ *HEADROOM *\(-\{0,1\}[0-9]*\) B.*/\1/p')
   echo "    $1: flash $flash B (limit $2), sound stack headroom ${head:-none} B (floor $3)"
   if [ "$flash" -gt "$2" ] || [ -z "$head" ] || [ "$head" -lt "$3" ]; then echo "FAIL: $1 is over a gate"; exit 1; fi
   # No soft-float in the image (core CA1.3). One float expression anywhere in the firmware links
   # about 1.3 KB of it; this is the check on what was actually linked.
-  if "$AVR_BIN/avr-nm" "$elf" | grep -E ' (__(add|sub|mul|div|cmp|ge|le|gt|lt|eq|ne|unord)[sd]f[23]x?|__float(un)?[sd]i[sd]f|__fix(uns)?[sd]f[sd]i|__fp_[a-zA-Z0-9]+|floorf?|ceilf?)$'; then
+  syms="$("$AVR_BIN/avr-nm" "$elf")"
+  [ -n "$syms" ] || { echo "FAIL: no symbols for $1 (avr-nm $elf)"; exit 1; }
+  if echo "$syms" | grep -E ' (__(add|sub|mul|div|cmp|ge|le|gt|lt|eq|ne|unord)[sd]f[23]x?|__float(un)?[sd]i[sd]f|__fix(uns)?[sd]f[sd]i|__fp_[a-zA-Z0-9]+|floorf?|ceilf?)$'; then
     echo "FAIL: $1 links soft-float routines (above): something in the firmware uses floating point"; exit 1
   fi
 }
@@ -589,6 +596,7 @@ if [ -n "$PIO" ] && [ -x "$SIMAVR" ]; then
   # 280 us: the latch time of the later WS2812B revisions, between frames sent in the same tick.
   python3 ../simavr/check_wave.py "$T/wave.vcd" --min-gap-us 280
   simrun bench 30 "$T/bench.txt"
+  grep -q ' us=' "$T/bench.txt" || { echo "FAIL: the bench probe reported nothing"; exit 1; }
   grep ' us=' "$T/bench.txt" | sed 's/^/    /'
 else
   echo "SKIP: needs PlatformIO and its simavr package:"
@@ -625,7 +633,9 @@ while read -r name cmd ms jumper ee pot at; do
   fi
   ngold=$((ngold + 1))
 done < golden_matrix.txt
-for s in $("$T/psi_timeline_mesh" --list); do
+list="$("$T/psi_timeline_mesh" --list)"
+[ -n "$list" ] || { echo "FAIL: psi_timeline_mesh listed no scenarios"; exit 1; }
+for s in $list; do
   if left_out scenario "$s"; then nleft=$((nleft + 1)); continue; fi
   "$T/psi_timeline_mesh" "$s" > "$T/scenario.out" 2>&1 || { cat "$T/scenario.out"; echo "FAIL: psi_timeline_mesh $s"; exit 1; }
   nscen=$((nscen + 1))
@@ -685,7 +695,9 @@ sed 's/^/      /' "$T/review_diff.out"
     -I . -I native_mocks -I ../../include '-DWDP_FW="abcdef0"' '-DPROPERTY_PROFILES="review_r2_profiles.inc"' test_property.cpp \
     -o "$T/psi_review_property"
 open_findings=0
-for s in $("$T/psi_review_timeline" --list); do
+list="$("$T/psi_review_timeline" --list)"
+[ -n "$list" ] || { echo "FAIL: psi_review_timeline listed no scenarios"; exit 1; }
+for s in $list; do
   if "$T/psi_review_timeline" "$s" > "$T/review.out" 2>&1; then echo "      ok    $s"
   else sed 's/^/      /' "$T/review.out"; open_findings=$((open_findings + 1)); fi
 done

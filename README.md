@@ -227,7 +227,7 @@ on host mocks of the hardware (no mock of the board API: that one lied twice and
 compares it, frame for frame, with captures of every native mode (36 goldens; the 35 native ones on
 the I2C build as well) and with upstream v1.7 on the same mocks (102 scripted timelines on both
 builds, and 447 more on the I2C build with an I2C command that arrives while a mode is drawing);
-runs 111 scripted contract scenarios on the default build, 6 on the build without the
+runs 111 scripted contract scenarios on the default build, 8 on the build without the
 contract layer, and 113 on two builds no environment links (every look; the contract with I2C);
 feeds the default build 50 hostile line scripts and 1,500 random streams and measures the frames
 (at most three dark-to-lit swings a second by brightness and by luminance, a change of colour at
@@ -249,7 +249,7 @@ This is the tightest board of the three, and the numbers are worth knowing befor
 | …without `-mcall-prologues` | 29,026 B | 101.2% — **will not link** |
 | …with the six strip and hue looks (no `PSI_NO_STRIP_LOOKS`) | 29,490 B | 102.9% — **will not link** |
 | …with the I2C intake as well (no strip looks) | 29,954 B | 104.5% — **will not link** |
-| This fork's I2C build (`-e PSIPro-i2c`): I2C, no contract layer | 16,998 B | 59.3% |
+| This fork's I2C build (`-e PSIPro-i2c`): I2C, no contract layer | 17,028 B | 59.4% |
 
 Neil's firmware already used 87.6% of this chip. All 23 upstream modes (0-21 and 92) ship, and every
 upstream mode's animation except the four deliberate native holdouts
@@ -415,6 +415,9 @@ mocks through 102 scripted timelines and compares frame for frame, every `show()
   timelines);
 - every frame is preceded by 200 µs of quiet line, so that two frames sent in the same tick latch
   on every WS2812 revision;
+- a board whose brightness was never stored (a new Pro Micro: the EEPROM cell reads 255) runs at the
+  compiled default, 20, when `1P1` selects the internal brightness. Upstream runs it at 255, above
+  the 200 its own `2P` command allows;
 - on the I2C build, a mode command whose I2C interrupt lands inside the running mode's `show()`
   (447 more timelines, every pair of modes: 377 identical). Upstream runs the new mode
   there and then, and its interrupted mode function then finishes its step on counters all its

@@ -32,7 +32,7 @@ if (process.argv.includes('--watch')) {
     esbuild.context(buildOptions).then(ctx => {
         ctx.watch();
         console.log('Watching for changes...');
-    });
+    }).catch(() => process.exit(1));
 } else {
     esbuild.build(buildOptions).then(() => {
         console.log('Build complete!');
