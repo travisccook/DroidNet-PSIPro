@@ -63,6 +63,15 @@ inline bool meshUpdating() { return g_update.active(); }
 
 static bool g_meshHeard = false;
 
+// Transmit watchdog (WCB_Client): a radio can wedge so that it says every frame went out and sends none. The library
+// asks the mesh every 30 s whether it still hears this node and restarts ESP-NOW by itself when three asks go
+// unanswered. Level 2 means that restart did not help: the node restarts at its next pass outside an update.
+static volatile uint8_t g_txStall = 0;
+static void meshOnTxStall(uint8_t level, uint32_t stalledMs) {   // loop task, from update()
+  g_txStall = level;
+  Serial.printf("mesh: transmit watchdog level %u, %lu ms unheard\n", (unsigned)level, (unsigned long)stalledMs);
+}
+
 // `c` holds the loaded settings (nodeStoreLoad) and must live as long as the firmware.
 inline void meshBegin(nodecfg::NodeConfig& c) {
   const esp_partition_t* slot = esp_ota_get_running_partition();
@@ -91,6 +100,8 @@ inline void meshBegin(nodecfg::NodeConfig& c) {
                             updateAnswer, updateBlocked, updateRefused, updatePause, updateRestart};
   g_update.init(c.password, c.id, flash);               // before begin(): packets may come from then on
   g_wcb->onRawPacket(meshOnRaw);
+  g_wcb->setTxWatchdog(true);
+  g_wcb->onTxStall(meshOnTxStall);
   // No modem sleep: a sleeping radio misses ESP-NOW frames. The core sets it again when the station has started, on its
   // own task and maybe only after begin(), to what it was told here.
   WiFi.setSleep(WIFI_PS_NONE);
@@ -131,6 +142,10 @@ inline bool meshHeardPeer() {
 // Every pass of loop(), outside the frame gate: heartbeats, retries, adverts and channel moves happen in update().
 inline void meshTick() {
   if (g_wcb) g_wcb->update();
+  if (g_txStall >= 2 && !meshUpdating()) {
+    Serial.println("mesh: the radio still sends nothing after an ESP-NOW restart: restarting");
+    boardRestart();
+  }
   const bool was = meshUpdating();
   g_update.tick(millis());
   if (meshUpdating() != was) {
