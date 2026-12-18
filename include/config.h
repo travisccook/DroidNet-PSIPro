@@ -305,7 +305,13 @@ byte I2CAdress = 22;
 #define FALL_THROUGH() __attribute__((fallthrough));
 
 #ifdef PSI_MESH
-#define LED_PIN 5      // the ESP32 build's LED data pin
+#define LED_PIN 5      // the ESP32 build's LED data pin: the QT Py's TX, on the PSI's socket pin 4
+// The QT Py sits in the Pro Micro socket (docs/ESP32_SETUP.md), so its other pins land on socket pins that can
+// carry 5 V (VCC, the pot, the serial and I2C pins) or on ground. The mesh build drives GPIO 5 and nothing else:
+// it never reads the pot or the front/rear jumper. Keep it so.
+#if LED_PIN != 5
+#error "PSI_MESH: LED data must stay on GPIO 5, the one QT Py pin wired to the panel in the Pro Micro socket"
+#endif
 #else
 #define LED_PIN 4
 #endif

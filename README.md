@@ -65,6 +65,30 @@ Neil credits these people in his own docs, and we carry that forward:
 of what has to pass first is [docs/BENCH_ESP32.md](docs/BENCH_ESP32.md). How updates over the mesh work is in
 [docs/MESH_UPDATES.md](docs/MESH_UPDATES.md).
 
+### In the droid: the QT Py in the Pro Micro socket
+
+The QT Py goes into the PSI's Pro Micro socket, USB at the same end as the Pro Micro's. Nothing on the PSI is
+cut or changed, and the Pro Micro can go back in. The full guide, with the checks to make before fitting it, is
+[docs/ESP32_SETUP.md](docs/ESP32_SETUP.md). The same approach puts the FlthyHPs board's QT Py into the Pro Mini
+socket of the Flthy BreakOut.
+
+Two socket pins and one wire carry everything:
+
+| PSI Pro | QT Py | |
+| --- | --- | --- |
+| Socket GND, beside RAW | GND | fit |
+| Socket pin 4 (LED data) | TX (GPIO 5) | fit |
+| A **+5** pin on the back: the middle column of SERIAL, or the +5 row of I2C | 5V **through a Schottky diode, band toward the QT Py**, or the BAT pad with no diode | a wire |
+
+- **Four more pins may be fitted, only to hold the board:** the two GND sockets above 2 (QT Py A2, A3), A3 (MI)
+  and A2 (SCK). Measure the socket's A2 and A3 first: both must read about 0 V.
+- **Leave off 5V, 3V, MO, RX, SDA, SCL, A0 and A1.** They would land on RAW, reset, VCC, the brightness pot, the
+  I2C pins and the serial pins, which can carry 5 V. The ESP32 takes 3.3 V.
+- **Don't take the 5 V from RAW**, and fit no header pin in the QT Py's 5V hole.
+- The firmware drives GPIO 5 and nothing else: it never reads the pot or the front/rear jumper. The build stops if
+  the LED pin is moved off GPIO 5 (`include/config.h`). The role and brightness are settings instead.
+- USB alone powers the QT Py but not the panel: a dark panel on USB alone is right.
+
 The rest of this page is about the Pro Micro unless it says otherwise.
 
 ---
