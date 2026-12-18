@@ -80,7 +80,16 @@ static void test_dropped_saturates() {
   CHECK(q.dropped() == 65535);
 }
 
+static void test_keeps_arrival_time() {
+  Q q; char out[96]; uint8_t s = 0; uint32_t t = 1;
+  CHECK(q.push(1, "A", 5) && q.push(2, "B", 9) && q.push(3, "C"));
+  CHECK(q.pop(out, &s, &t) && strcmp(out, "A") == 0 && t == 5);
+  CHECK(q.pop(out, &s) && strcmp(out, "B") == 0);          // no stamp wanted: still taken off
+  CHECK(q.pop(out, &s, &t) && strcmp(out, "C") == 0 && t == 0);
+}
+
 int main() {
+  test_keeps_arrival_time();
   test_fifo_order();
   test_empty_pop_false();
   test_full_drops_newest();

@@ -6,6 +6,7 @@
 // - A full queue refuses the NEWEST line and counts it, so lines already accepted keep their order.
 // - A line is cut at the first NUL, '\r' or '\n', and at LEN-1 bytes (the extra bytes are dropped,
 //   never wrapped into a second command), matching main.cpp's serial intake policy.
+// - Each line keeps a stamp given with it (the ESP32 build: millis() at its arrival), 0 when none is.
 // - Every index/slot access is between Lock::lock() and Lock::unlock(). NoLock is for the host;
 //   the ESP32 build supplies a spinlock (src/mesh/mesh_lock.h).
 #pragma once
@@ -17,7 +18,7 @@ struct NoLock { void lock() {} void unlock() {} };
 template <typename Lock, uint8_t SLOTS, uint8_t LEN>
 class LineQueue {
  public:
-  bool push(uint8_t sender, const char* line) {
+  bool push(uint8_t sender, const char* line, uint32_t stamp = 0) {
     uint8_t n = 0;
     while (n < LEN - 1 && line[n] != '\0' && line[n] != '\r' && line[n] != '\n') n++;
     if (n == 0) return false;
@@ -28,6 +29,7 @@ class LineQueue {
       memcpy(_lines[slot], line, n);
       _lines[slot][n] = '\0';
       _senders[slot] = sender;
+      _stamps[slot] = stamp;
       _count++;
     } else if (_dropped < 65535) {
       _dropped = (uint16_t)(_dropped + 1);   // volatile: read from the other task
@@ -36,12 +38,13 @@ class LineQueue {
     return ok;
   }
 
-  bool pop(char* out, uint8_t* sender) {
+  bool pop(char* out, uint8_t* sender, uint32_t* stamp = nullptr) {
     _lock.lock();
     bool ok = _count > 0;
     if (ok) {
       memcpy(out, _lines[_head], LEN);
       *sender = _senders[_head];
+      if (stamp) *stamp = _stamps[_head];
       _head = (uint8_t)((_head + 1) % SLOTS);
       _count--;
     }
@@ -55,6 +58,7 @@ class LineQueue {
   Lock _lock;
   char _lines[SLOTS][LEN] = {};
   uint8_t _senders[SLOTS] = {};
+  uint32_t _stamps[SLOTS] = {};
   uint8_t _head = 0;
   uint8_t _count = 0;
   volatile uint16_t _dropped = 0;
