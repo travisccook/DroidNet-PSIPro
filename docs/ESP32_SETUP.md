@@ -8,7 +8,7 @@ mesh by itself, with no serial wire. If you keep the Pro Micro, you need nothing
 
 ## What you need
 
-- A QT Py ESP32-S3: **#5426** (8 MB flash) or **#5700** (4 MB flash, 2 MB PSRAM). One image is meant for both.
+- A QT Py ESP32-S3: **#5426** (8 MB flash) or **#5700** (4 MB flash, 2 MB PSRAM). One image is meant for both; only the #5426 has been tried on hardware.
 - A **Schottky diode of 1 A or more**, for example a 1N5817, for the 5 V wire.
 - A USB-C cable that carries data, and a computer.
 - A voltmeter, for one check before you fit it.

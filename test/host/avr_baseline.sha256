@@ -4,6 +4,9 @@
 # Moved 2026-12-18 (a blank brightness cell keeps the default; an I2C line inside a clear), on Linux. The PSIPro line
 # was the same on Linux and macOS before the move. The PSIPro-i2c line was not: at 3b4c6c4 the Linux build is
 # 2a45e87c... against the macOS 4d7fab04..., the same size. So on macOS expect PSIPro-i2c to differ, and move it there.
+# PSIPro moved again 2026-12-18 on macOS, at 35f67d5: core CA2.1 (a5f0f7b) lets contractParse() accept class M, which
+# adds a compare to the parser (79840 -> 79848 bytes of hex). The merge 4612d65 brought it in without moving this line.
+# PSIPro-i2c is unchanged by CA2.1 and stays the Linux line above.
 # <sha256>  <env>  <bytes of hex>
-3408ccbcdcc7aff89a004ab62d5a707c2685f5f50098aa19af7af4e416d10abc  PSIPro  79840
+780ecdb5c2c052c9964b3bf26ed28dd56180798a49526089448cfb881618e51f  PSIPro  79848
 eecad7ee5297e8613539f466be633b726ab985686f11ded88ad95f95940539c1  PSIPro-i2c  47927

@@ -11,7 +11,7 @@ Work from top to bottom. Stop at a failure that the later rows depend on.
 ## What you need
 
 - A bare PSI Pro, not in a droid. A 5 V supply rated for 3 A, a voltmeter, a phone for videos.
-- Both boards: a QT Py ESP32-S3 #5426 and a #5700.
+- A QT Py ESP32-S3 #5426. The #5700 is not being tested (decided 2026-12-18): see row 7.1.
 - For each: a Schottky diode of 1 A or more, for example a 1N5817, in the wire from the PSI's +5 pin. The band
   points to the QT Py. This is Adafruit's instruction for a supply on that pin; it is not tested here. The jumper on the back of
   the QT Py stays open.
@@ -146,7 +146,7 @@ PY
 
 | # | Step | Expect | Result |
 | --- | --- | --- | --- |
-| 7.1 | The other QT Py: rows 1.2 to 1.7, 2.1, 3.1 to 3.4, 4.2, 4.3, 6.1 and 6.8 | The same, with the same image | |
+| 7.1 | The other QT Py: rows 1.2 to 1.7, 2.1, 3.1 to 3.4, 4.2, 4.3, 6.1 and 6.8 | The same, with the same image | Not tested: only #5426 boards are used (decided 2026-12-18) |
 | 7.2 | Both PSIs in the closed dome, on the droid's power, no USB: `;w<number>,#PSI` to each, 20 times | An answer every time. Note the distance to the nearest WCB | |
 | 7.3 | One update to each, dome closed | `DONE` both times. Note the time | Time: |
 | 7.4 | An hour of a show or animated modes, dome closed | No stop, no flicker. Feel the board, or measure it: warm is fine, too hot to touch is not. Nothing has worked loose | |
