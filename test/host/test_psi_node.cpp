@@ -354,6 +354,18 @@ int main() {
     CHECK(!has(g_said, "hunter2"));
   }
 
+  // The trace on the USB console: the answer is printed, q=0, and only the command, never what follows it.
+  {
+    CHECK(has(type("trace"), "trace off"));
+    CHECK(has(type("trace on"), "trace on 30 min"));
+    CHECK(has(type("0T5"), "#PS:ACK 0T5 ran q=0"));
+    const std::string out = type("0T5 Zq7-hunter2");
+    CHECK(has(out, "#PS:ACK 0T5 bad") && !has(out, "hunter2"));
+    CHECK(has(type("trace off"), "trace off"));
+    CHECK(!has(type("0T5"), "ACK"));
+    CHECK(has(type("trace sideways"), "ERROR trace [on|off]"));
+  }
+
   printf("%s  %d/%d checks passed\n", g_fail ? "FAILURES" : "OK", g_total - g_fail, g_total);
   return g_fail ? 1 : 0;
 }

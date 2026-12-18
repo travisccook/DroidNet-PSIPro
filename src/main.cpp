@@ -374,8 +374,10 @@ CRGB overlayColors[COLUMNS];
 // (On the mesh, PSI_MESH, WCB_Client announces the board, and lines and replies go through mesh_lines.h instead.)
 #ifdef PSI_MESH
 #include "mesh/mesh_lines.h"
+#define PSI_OUTCOME(o) (g_psiOutcome = (o))   // DroidNet: what the parser did with a line, for the trace (mesh_lines.h)
 #else
 #include "wdp/wdp_fork.h"
+#define PSI_OUTCOME(o)
 #endif
 
 // Driveable-Animation Contract fork layer. Included HERE (after the global state
@@ -1073,6 +1075,7 @@ void runPattern(int pattern) {
     default:
       // Reset back to the state before calling this function
       DEBUG_PRINT("Pattern "); DEBUG_PRINT(pattern); DEBUG_PRINT_LN(" not valid.  Ignoring");
+      PSI_OUTCOME(PSI_OUT_NOMODE);
       lastPSIeventCode = currentPattern;
       firstTime = false;
       break;
@@ -1300,6 +1303,7 @@ void parseCommand(char* inputStr)
   return;                               // normal exit
   
   beep:                                 // error exit
+    PSI_OUTCOME(PSI_OUT_BAD);
     // Dont know what this does ... idnoring it for now!
     //serialPort->write(0x7);             // beep the terminal, if connected
     return;
@@ -1332,9 +1336,11 @@ void doTcommand(int address, int argument, int timing)
       ((!psiJumperOpen()) && (address == 5))))
   {
     DEBUG_PRINT("Address "); DEBUG_PRINT(address); DEBUG_PRINT_LN(" not a valid PSI.  Ignoring");
+    PSI_OUTCOME(PSI_OUT_OTHER);
     return;
   }
 
+  PSI_OUTCOME(PSI_OUT_RAN);   // runPattern() makes it PSI_OUT_NOMODE for a mode this build does not have
   contractYieldToNative();   // DroidNet: a native command addressed to this PSI ends a contract show (L6)
 
   if (timing != 0){
@@ -1380,7 +1386,8 @@ void doDcommand(int address)
   // DroidNet: upstream resets on D and A whatever their address. A D for THIS PSI ends a contract
   // show as a T does (L6). One for another board, while the contract has the panel, is left alone:
   // on a shared line it is someone else's command, and it must not end this board's show.
-  if (!contractYieldForD(address)) return;
+  if (!contractYieldForD(address)) { PSI_OUTCOME(PSI_OUT_HELD); return; }
+  PSI_OUTCOME(PSI_OUT_RAN);
   runPattern(defaultPattern);
 }
 
@@ -1395,6 +1402,7 @@ void doPcommand(int address, int argument)
   DEBUG_PRINT(" Argument: ");
   DEBUG_PRINT_LN(argument);  
   */
+  PSI_OUTCOME(PSI_OUT_RAN);   // a setting taken; an address with none is refused below
   switch(address)
   {
     case 0:
@@ -1475,6 +1483,7 @@ void doPcommand(int address, int argument)
       
       break;
     default:
+      PSI_OUTCOME(PSI_OUT_BAD);
       break;
   }  
 }

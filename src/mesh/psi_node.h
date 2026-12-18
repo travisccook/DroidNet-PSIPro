@@ -4,6 +4,8 @@
 //   console:  mesh [show|pw|oct|ch|q|crc|id|name|off|restart], psi role front|rear; a line that starts with a digit or
 //             '!' is a PSI command. Nothing typed is ever printed back: it may hold the mesh password.
 //   mesh:     #PSI and #PSZQ are answered to the WCB that asked (";S0#PS:...": out of its USB port), #PSR restarts.
+//             #PSL1 / #PSL0 / #PSL: the trace on, off, or asked (mesh_lines.h); #PSS: the mode, brightness and counts.
+//   console:  trace [on|off], the same switch.
 //             Number, name, role and mesh settings are USB only: a broadcast would give both PSIs the same number.
 //
 // The settings and their parsing are the HoloLifter's (esp32/shared/NodeConfig.h, a copy); it also has Wi-Fi profiles
@@ -60,6 +62,14 @@ inline void psiTags(char* out, size_t n) {
   snprintf(out, n, "droidnet.contract contract." CONTRACT_VERSION " psi.%s", psiRoleFront() ? "front" : "rear");
 }
 
+uint8_t brightness();   // main.cpp
+
+// "TRACE on 12 min" or "TRACE off", after `head`.
+inline void psiTraceState(char* out, size_t n, const char* head) {
+  if (psiTraceOn()) snprintf(out, n, "%sTRACE on %u min", head, psiTraceMinutesLeft());
+  else              snprintf(out, n, "%sTRACE off", head);
+}
+
 // A restart now would make the bootloader go back to the previous image.
 static const char* const PSI_ON_TRIAL = "new firmware is on trial, try again in 30 s";
 
@@ -78,6 +88,21 @@ inline bool psiNodeMeshLine(uint8_t sender, const char* line) {
   } else if (strcmp(line, "#PSR") == 0) {
     if (!g_nodeHooks.onTrial()) { g_nodeHooks.restart(); return true; }
     refused = PSI_ON_TRIAL;
+  } else if (line[3] == 'L' && (line[4] == '\0' || ((line[4] == '0' || line[4] == '1') && line[5] == '\0'))) {
+    if (line[4]) psiTraceSet(line[4] == '1');
+    psiTraceState(out, sizeof out, ";S0#PS:");
+    refused = nullptr;
+  } else if (line[3] == 'L') {
+    refused = "#PSL1, #PSL0 or #PSL";
+  } else if (strcmp(line, "#PSS") == 0) {
+    const PsiCounts& c = g_psiCounts;
+    snprintf(out, sizeof out,
+             ";S0#PS:STAT mode=%d bright=%u rx=%lu ran=%lu other=%lu held=%lu no-mode=%lu bad=%lu contract=%lu "
+             "dropped=%u lost=%u trace=%s",
+             lastPSIeventCode, (unsigned)brightness(), (unsigned long)c.rx, (unsigned long)c.ran, (unsigned long)c.other,
+             (unsigned long)c.held, (unsigned long)c.nomode, (unsigned long)c.bad, (unsigned long)c.contract,
+             (unsigned)meshQueue.dropped(), (unsigned)meshRepliesLost, psiTraceOn() ? "on" : "off");
+    refused = nullptr;
   } else if (line[3] == 'Z') {                          // the HoloLifter's #HLZ family, of which only the query
     char hl[CMD_MAX_LENGTH];
     nodecfg::ZCmd z;
@@ -210,7 +235,7 @@ inline void psiConsoleRole(bool front) {
 // `line` has no spaces around it and is not empty.
 inline void psiConsoleLine(const char* line) {
   if (!g_node) return;
-  if ((line[0] >= '0' && line[0] <= '9') || line[0] == '!') { psiRunLine(0, line); return; }
+  if ((line[0] >= '0' && line[0] <= '9') || line[0] == '!') { psiTakeLine(0, line, (uint32_t)millis()); return; }
   const size_t n = strcspn(line, " ");
   if (n == 4 && strncmp(line, "mesh", n) == 0) { psiConsoleMesh(line); return; }
   if (n == 3 && strncmp(line, "psi", n) == 0) {
@@ -219,7 +244,17 @@ inline void psiConsoleLine(const char* line) {
     else                                         psiSayError("psi role front|rear");
     return;
   }
-  psiSay("Commands: mesh, psi role front|rear, or a PSI command such as 4T5");
+  if (n == 5 && strncmp(line, "trace", n) == 0) {
+    char out[40];
+    if (strcmp(line, "trace on") == 0)       psiTraceSet(true);
+    else if (strcmp(line, "trace off") == 0) psiTraceSet(false);
+    else if (line[n])                        { psiSayError("trace [on|off]"); return; }
+    psiTraceState(out, sizeof out, "");
+    for (char* c = out; *c && *c != ' '; c++) *c = (char)(*c - 'A' + 'a');   // "trace on 30 min", as typed
+    psiSay(out);
+    return;
+  }
+  psiSay("Commands: mesh, psi role front|rear, trace [on|off], or a PSI command such as 4T5");
 }
 
 // One byte from the USB port. CR or LF ends a line; the spaces around it are dropped. A line longer than a PSI command

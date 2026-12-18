@@ -158,6 +158,53 @@ int main() {
   line(2, "!PFM:v=show"); CHECK(!contractShowArmed());
   line(2, "!PRM:v=show"); CHECK(contractShowArmed());
 
+  // The trace (#PSL1): every command is answered to its sender with what the board did, and how long it waited.
+  // The board's own commands need its settings: psiNodeInit() with stand-in hooks (test_psi_node.cpp has the rest).
+  static nodecfg::NodeConfig cfg;
+  nodecfg::setDefaults(cfg, 0, "PSIFront");
+  psiNodeInit(cfg, PsiHooks{[](const nodecfg::NodeConfig&) { return true; }, [] {}, [] { return false; }, "abcdef0", "app0"});
+  psiSetRoleFront(true);
+  line(2, "4T5"); CHECK(g_wcb.sent.empty());              // off: no answer
+  line(2, "#PSL1"); CHECK(oneReply(2, ";S0#PS:TRACE on 30 min"));
+  line(2, "4T5"); CHECK(oneReply(2, ";S0#PS:ACK 4T5 ran q="));
+  line(3, "5T5"); CHECK(oneReply(3, ";S0#PS:ACK 5T5 other q="));
+  line(2, "0T1"); CHECK(oneReply(2, ";S0#PS:ACK 0T1 ran q="));
+  line(2, "4T99"); CHECK(oneReply(2, ";S0#PS:ACK 4T99 no-mode q="));
+  CHECK(lastPSIeventCode == 1);
+  line(2, "4X"); CHECK(oneReply(2, ";S0#PS:ACK 4X bad q="));
+  line(2, "4D"); CHECK(oneReply(2, ";S0#PS:ACK 4D ran q="));
+  line(2, "3P0"); CHECK(oneReply(2, ";S0#PS:ACK 3P0 ran q="));
+  line(2, "!PFM:v=x"); CHECK(g_wcb.sent.size() >= 1 && g_wcb.sent.back().text.find("#PS:ACK !PFM:v=x contract") != std::string::npos);
+  line(2, "#PS:ACK 4T5 ran q=0"); CHECK(g_wcb.sent.empty());   // an answer coming back is never answered
+  // #PSS: what it shows, and the counts since the trace was turned on.
+  line(2, "#PSS");
+  CHECK(oneReply(2, ";S0#PS:STAT mode=1 bright="));
+  CHECK(!g_wcb.sent.empty() && g_wcb.sent[0].text.find(" bad=1 ") != std::string::npos &&
+        g_wcb.sent[0].text.find(" other=1 ") != std::string::npos && g_wcb.sent[0].text.find(" trace=on") != std::string::npos);
+  // q: from the arrival on the radio to the run, across millis()'s wrap.
+  g_mock_millis = 0xFFFFFFD0UL; line(2, "#PSL1");         // the clock jumped on: the trace went off, on again
+  g_mock_millis = 0xFFFFFFF0UL;
+  g_wcb.sent.clear(); g_wcb.deliver(2, "4T3"); g_mock_millis = 0x10; loop();
+  CHECK(oneReply(2, ";S0#PS:ACK 4T3 ran q=32"));
+  // Cut at 40 characters, and nothing in it the WCB would read as a route.
+  line(2, "4T1|12345678901234567890123456789012345678901234567890");
+  CHECK(g_wcb.sent.size() == 1 && g_wcb.sent[0].text == ";S0#PS:ACK 4T1|123456789012345678901234567890123456 ran q=1");
+  // A whole show in one burst: one answer per line.
+  g_wcb.sent.clear();
+  for (int i = 0; i < 34; i++) g_wcb.deliver(2, "0T1");
+  passes(40);
+  CHECK(g_wcb.sent.size() == 34);
+  // Off by #PSL0, and by itself after 30 minutes.
+  line(2, "#PSL0"); CHECK(oneReply(2, ";S0#PS:TRACE off"));
+  line(2, "4T5"); CHECK(g_wcb.sent.empty());
+  line(2, "#PSL1"); g_mock_millis += 29UL * 60 * 1000;
+  line(2, "#PSL"); CHECK(oneReply(2, ";S0#PS:TRACE on 1 min"));
+  g_mock_millis += 60UL * 1000;
+  line(2, "#PSL"); CHECK(oneReply(2, ";S0#PS:TRACE off"));
+  line(2, "4T5"); CHECK(g_wcb.sent.empty());
+  line(2, "#PSL2"); CHECK(oneReply(2, ";S0#PS:ERR"));
+  line(2, "#PSS"); CHECK(oneReply(2, ";S0#PS:STAT") && g_wcb.sent[0].text.find(" trace=off") != std::string::npos);
+
   CHECK(Serial1.txLen == 0 && Serial1.txWrites == 0);   // there is no Serial1 in this build
   CHECK(g_broadcasts == 0);
 
