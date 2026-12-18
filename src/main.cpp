@@ -1484,7 +1484,7 @@ uint8_t brightness() {
 uint8_t averagePOT() {
 #ifdef PSI_MESH
   return globalPOTaverage;   // no pot pin: never changes, so the debounce above sees no movement
-#endif
+#else
   // Calculate the Rolling Sum
   POTSum -= POTReadings[POTIndex];
   POTReadings[POTIndex] = map(analogRead(POT_BRIGHT_PIN), 0, 1024, 0, 200);
@@ -1495,4 +1495,5 @@ uint8_t averagePOT() {
   POTIndex = POTIndex % POT_AVG_SIZE;
 
   return POTSum / POT_AVG_SIZE;
+#endif
 }

@@ -183,7 +183,10 @@ CRGB rearPrimaryColor = CRGB(0, 255, 0);      // Green  (0, 255, 0)
 CRGB rearSecondaryColor = CRGB(200, 170, 0);  // Yellow (200, 170, 0)
 CRGB rearSecondaryOffColor = CRGB::Black;     // Off Black
 
-#if defined(ARDUINO_AVR_PRO)
+// The ESP32 build (PSI_MESH) defines no jumper pin, so code that would read it there does not compile: on the QT Py
+// in the Pro Micro socket that pin can carry 5 V.
+#if defined(PSI_MESH)
+#elif defined(ARDUINO_AVR_PRO)
 #define JUMP_FRONT_REAR 12
 #else
 #define JUMP_FRONT_REAR 14
@@ -265,7 +268,9 @@ byte I2CAdress = 22;
 
 // This is the pin for the Brighness POT
 
-#if defined(ARDUINO_AVR_PRO)
+// None in the ESP32 build (PSI_MESH), so code that would read the pot there does not compile: see JUMP_FRONT_REAR.
+#if defined(PSI_MESH)
+#elif defined(ARDUINO_AVR_PRO)
 #define POT_BRIGHT_PIN A1
 #else
 #define POT_BRIGHT_PIN 19
@@ -308,10 +313,8 @@ byte I2CAdress = 22;
 #define LED_PIN 5      // the ESP32 build's LED data pin: the QT Py's TX, on the PSI's socket pin 4
 // The QT Py sits in the Pro Micro socket (docs/ESP32_SETUP.md), so its other pins land on socket pins that can
 // carry 5 V (VCC, the pot, the serial and I2C pins) or on ground. The mesh build drives GPIO 5 and nothing else:
-// it never reads the pot or the front/rear jumper. Keep it so.
-#if LED_PIN != 5
-#error "PSI_MESH: LED data must stay on GPIO 5, the one QT Py pin wired to the panel in the Pro Micro socket"
-#endif
+// it never reads the pot or the front/rear jumper: this build defines neither pin, so code that tried would not
+// compile. Moving LED data off GPIO 5 means rewiring the socket (docs/ESP32_SETUP.md) first.
 #else
 #define LED_PIN 4
 #endif
