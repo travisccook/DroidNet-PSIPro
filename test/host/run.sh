@@ -634,6 +634,16 @@ echo "      $ngold captures identical, $nscen scenarios ok, $nleft left out:"
 sed 's/^/        /' "$T/mesh_left_out.txt"
 if [ "$nleft" -ne "$(wc -l < "$T/mesh_left_out.txt")" ]; then echo "FAIL: the list names a row or scenario that does not exist"; exit 1; fi
 
+echo "[11b] the ESP32 build's own looks, modes 23 to 35 (looks_checks.py)"
+# Not goldens: random() seeds most of them, so the checks are behaviours (each look draws and moves, events end on
+# time, |seconds and always-on, addressing, the rear colours) rather than frames. PSI_MODE_LOG adds the firmware's mode
+# changes on stderr, for the end times.
+# shellcheck disable=SC2086
+"$CXX_SAN" $MESH_FLAGS -DPSI_MODE_LOG '-DWDP_FW="abcdef0"' golden_native.cpp "$NODE_CONFIG" -o "$T/psi_mode_log_mesh"
+python3 looks_checks.py "$T/psi_golden_mesh" "$T/psi_mode_log_mesh" "$T" > "$T/looks.out" 2>&1 \
+  || { cat "$T/looks.out"; echo "FAIL: looks_checks.py"; exit 1; }
+tail -1 "$T/looks.out"
+
 echo "[12] the ESP32 image: PSIPro-qtpys3 built and checked (esp32_checks.sh) -- optional"
 # Skipped, not downloaded, where the platform platformio.ini names is not installed: it and its tools are a few GB.
 ESP32_PLATFORM="$(sed -n 's:^platform = .*/platform-espressif32/releases/download/\([0-9.]*\)/.*:\1:p' ../../platformio.ini)"

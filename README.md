@@ -58,6 +58,7 @@ Neil credits these people in his own docs, and we carry that forward:
 | A show holds | 16 sections, and six looks draw as stand-ins | 32 sections, and every look draws as itself |
 | Updates | Over USB, at the board | Over USB once, then through a WCB with the dome closed |
 | Brightness | The pot, or a setting | A setting only |
+| Modes | 0-22 and 92 | Those, and 13 of its own: 23-35 (below) |
 | Build | `pio run` | `pio run -e PSIPro-qtpys3` |
 | Read | This page | [docs/ESP32_SETUP.md](docs/ESP32_SETUP.md) |
 
@@ -92,6 +93,42 @@ Two socket pins and one wire carry everything:
 - The firmware drives GPIO 5 and nothing else: it never reads the pot or the front/rear jumper. The build stops if
   the LED pin is moved off GPIO 5 (`include/config.h`). The role and brightness are settings instead.
 - USB alone powers the QT Py but not the panel: a dark panel on USB alone is right.
+
+### The ESP32's own looks: modes 23 to 35
+
+The ESP32 image has room the Pro Micro does not, so it adds 13 looks. They start like any mode, with the T command:
+`0T23` on both PSIs, `4T23` on the front one, `5T23` on the rear one, and `|seconds` for a length (`0T24|30`). They are
+not part of the contract: a show cannot pick them. The Pro Micro images do not have them.
+
+| Mode | Look | How long |
+| --- | --- | --- |
+| 23 | **Plasma**: slow waves flowing between the panel's two colours | Until the next command |
+| 24 | **Fire**: flames rising from the bottom row, hottest at the bottom | Until the next command |
+| 25 | **Heartbeat**: a double thump about 70 times a minute, spreading out from the centre | Until the next command |
+| 26 | **Breathe**: the whole panel fading slowly up and down, every 4.5 s | Until the next command |
+| 27 | **Rain**: bright drops trickling down the columns with fading tails | Until the next command |
+| 28 | **Glitch**: a steady panel hit by bursts of corruption (torn rows, noise, dropouts, swapped colours) | 4 s, then the default pattern |
+| 29 | **Ripple**: rings spreading from random points, in the two colours in turn | Until the next command |
+| 30 | **Segments**: four pie slices in the two colours, turning around the centre | Until the next command |
+| 31 | **Radar**: a round beam sweeping once every 2 s, lighting blips as it passes | Until the next command |
+| 32 | **Warp**: stars streaking outward faster and faster, a white flash at the jump, then fading out | 5.5 s, then the default pattern |
+| 33 | **Stars**: twinkling stars, and now and then a shooting star | Until the next command |
+| 34 | **Brownout**: flicker, a sag into dim amber with LEDs dropping out, near-dark, a halting recovery | 5 s, then the default pattern |
+| 35 | **Boot**: each LED in turn, a white bar down the panel, red, green, blue, then the panel's colour | 4.6 s, then the default pattern |
+
+- **Colours.** "The panel's colours" are its usual two: blue and red on a front PSI, green and yellow on a rear one.
+  Fire and the boot's colour test look the same on both.
+- **The four events (28, 32, 34 and 35)** end by themselves, whatever the always-on setting. `|seconds` sets their
+  length instead: shorter cuts them off; longer repeats glitch and brownout, keeps warp at speed before it fades, and
+  holds boot's last colour. `|256` runs them for ever.
+- **The others** run until the next command. With `|seconds` they stop then and go back to the default pattern, unless
+  the board is set to always on (`0P1`): then they keep going, as every mode does.
+- Sending a look's own command again while it runs changes nothing, as with every mode. Once an event has ended, its
+  command starts it again.
+
+The code is `include/psi_looks.h`. Like the rest of the ESP32 image, these looks have been run only on a computer:
+the host harness plays the real firmware and checks how each one behaves (`test/host/looks_checks.py`, stage
+[11b] of `run.sh`), but none has been on a panel yet.
 
 The rest of this page is about the Pro Micro unless it says otherwise.
 
@@ -590,6 +627,7 @@ lands inside an announce.
 | --- | --- |
 | `src/mesh/` | Plain C++ with no chip in it, all of it run by the host tests: lines from the mesh, the settings console, the receiver of updates. |
 | `src/esp32/` | What touches the chip: the WCB_Client library, saved settings, the LED output, the flash. `src/esp32/shared/` is copied from the HoloLifter fork. |
+| `include/psi_looks.h` | The ESP32's own looks, modes 23 to 35. |
 | `boards/psi_qtpy_s3.json` | The board: 4 MB, two slots for the firmware. |
 | `scripts/relay_update.py` | Sends an update to the board through a WCB. |
 | `scripts/esp32_release.sh` | Makes the release images. |

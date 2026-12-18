@@ -365,6 +365,9 @@ CRGB overlayColors[COLUMNS];
 // hand-written mode bodies. Included after the global state block (needs
 // firstTime/patternRunning/leds/ledMatrix/...) and before ContractPSI.h.
 #include "psi_vm.h"
+#ifdef PSI_MESH
+#include "psi_looks.h"   // the ESP32 build's own looks, modes 23 to 35 (not the Pro Micro's: no room)
+#endif
 
 // WDP device announce: tells the WCB on serialPort what this board is, every 25-30 s. Included
 // after serialPort and BEFORE ContractPSI.h, whose Q reply waits for an announce in flight. Additive.
@@ -1060,6 +1063,11 @@ void runPattern(int pattern) {
                        // marginal-cost demo, see vmc_process's comment in include/psi_vm.h)
       vmPlay(VMP_PROCESS);
       break;
+#ifdef PSI_MESH
+    case LOOK_FIRST ... LOOK_LAST:   // 23 to 35: plasma, fire, heartbeat, ... boot (include/psi_looks.h)
+      psiLook(pattern);
+      break;
+#endif
     default:
       // Reset back to the state before calling this function
       DEBUG_PRINT("Pattern "); DEBUG_PRINT(pattern); DEBUG_PRINT_LN(" not valid.  Ignoring");

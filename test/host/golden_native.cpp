@@ -138,6 +138,9 @@ int main(int argc, char** argv) {
     g_mock_millis = t;
     for (int i = 0; i < nev; i++) if (evs[i].t == t) feedLine(evs[i].line);
     loop();
+#ifdef PSI_MODE_LOG  // looks_checks.py: when the firmware's own mode code changes, on stderr
+    { static int lastCode = -999; if (lastPSIeventCode != lastCode) { fprintf(stderr, "MODE %lu %d\n", (unsigned long)t, lastPSIeventCode); lastCode = lastPSIeventCode; } }
+#endif
 #ifndef PSI_MESH
     serialEventRun();  // the Arduino core calls this after every loop()
 #endif

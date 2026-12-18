@@ -14,6 +14,7 @@ typedef void (*WCBCommandCallback)(uint8_t senderID, const char* command);
 typedef void (*WCBStatusCallback)(uint8_t wcbID, bool online);
 typedef bool (*WCBChannelMoveCallback)(uint8_t channel);
 typedef void (*WCBRawPacketCallback)(const uint8_t* mac, const uint8_t* data, int len);
+typedef void (*WCBTxStallCallback)(uint8_t level, uint32_t stalledMs);
 
 class WCB_Client {
  public:
@@ -47,8 +48,12 @@ class WCB_Client {
   void onChannelMove(WCBChannelMoveCallback cb) { channelMoveCb = cb; }
   void onRawPacket(WCBRawPacketCallback cb) { rawCb = cb; }
   void enableSpecialPeer(uint8_t id = 20) { specialPeer = id; }
+  void setTxWatchdog(bool enabled, uint32_t probeIntervalMs = 30000) { txWatchdog = enabled; txProbeMs = probeIntervalMs; }
+  void onTxStall(WCBTxStallCallback cb) { txStallCb = cb; }
 
   // ---- the test's side
+  // The transmit watchdog reaching a level (the real library calls this from update(), on the loop task).
+  void txStall(uint8_t level, uint32_t stalledMs) { if (txStallCb) txStallCb(level, stalledMs); }
   void deliver(uint8_t sender, const char* command) {
     g_on_wifi_task = true;
     if (commandCb) commandCb(sender, command);
@@ -72,6 +77,9 @@ class WCB_Client {
   WCBStatusCallback statusCb;
   WCBChannelMoveCallback channelMoveCb = nullptr;
   WCBRawPacketCallback rawCb = nullptr;
+  WCBTxStallCallback txStallCb = nullptr;
+  bool txWatchdog = false;
+  uint32_t txProbeMs = 0;
   static inline bool nextBeginOk = true;                // what begin() answers on a client made from now on
   bool beginOk = nextBeginOk, started = false, checksum = true;
   uint8_t channel = 1;

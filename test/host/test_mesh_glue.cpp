@@ -66,6 +66,20 @@ static void test_mesh() {
   CHECK(g_wcb->caps == "droidnet.contract contract.1.4 psi.front");
   CHECK(has(typed("mesh\n"), "mesh: up"));
 
+  // The transmit watchdog is on. Its first level (the library restarted ESP-NOW itself) and a recovery leave the board
+  // running; the second (that did not help) restarts it.
+  CHECK(g_wcb->txWatchdog && g_wcb->txStallCb != nullptr);
+  {
+    const int before = ESP.restarts;
+    g_wcb->txStall(1, 90000); meshTick();
+    g_wcb->txStall(0, 95000); meshTick();
+    CHECK(ESP.restarts == before);
+    g_wcb->txStall(2, 180000); meshTick();
+    CHECK(ESP.restarts == before + 1);
+    g_txStall = 0;                                      // the chip would have restarted; carry on as one that did not
+    said();
+  }
+
   // A line from the mesh is queued by the callback and nothing else; its answer goes back by the library.
   const unsigned updates = g_wcb->updates;
   g_wcb->deliver(3, "#PSI");
@@ -463,7 +477,12 @@ static void test_trial() {
   // Not a new image: flashed over USB, confirmed before, or no state at all.
   for (int k = 0; k < 3; k++) {
     boot(k ? ESP_OTA_IMG_VALID : ESP_OTA_IMG_UNDEFINED);
-    if (k == 2) { g_ota.state = ESP_OTA_IMG_PENDING_VERIFY; g_ota.getState = ESP_FAIL; meshBegin(nodeConfig); }
+    if (k == 2) {                                       // a second start, as boot() makes it: the old client goes first
+      g_ota.state = ESP_OTA_IMG_PENDING_VERIFY; g_ota.getState = ESP_FAIL;
+      delete g_wcb;
+      g_wcb = nullptr;
+      meshBegin(nodeConfig);
+    }
     CHECK(!boardOnTrial());
     passes(31000);
     CHECK(g_ota.calls.empty() && ESP.restarts == 0);
