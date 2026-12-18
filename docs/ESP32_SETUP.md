@@ -231,6 +231,36 @@ broadcast would give both PSIs the same ones.
 
 If it does not join, compare the password, the two octets, the channel and the checksum setting. All four have to match.
 
+## Did it take the command? (the trace)
+
+The mesh tells a WCB only that a board received a command. To see what the board then did with it, turn on its trace:
+
+| Type | Expect |
+| --- | --- |
+| `;w5,#PSL1` | `#PS:TRACE on 30 min`. Then every command the board takes is answered, see below |
+| `;w5,#PSL0` | `#PS:TRACE off` |
+| `;w5,#PSL` | `#PS:TRACE on 12 min` or `#PS:TRACE off` |
+| `;w5,#PSS` | `#PS:STAT mode=1 bright=20 rx=12 ran=10 other=1 held=0 no-mode=0 bad=1 contract=0 dropped=0 lost=0 trace=on` |
+
+While it is on, each command is answered to the WCB that sent it, the way `#PSI` is: `#PS:ACK 4T5 ran q=3`. The words:
+
+- `ran`: it ran, or a setting was taken.
+- `other`: a T for the other PSI, which this one leaves alone, as it should.
+- `held`: a D that a contract show kept off its panel.
+- `no-mode`: a T for a mode this firmware does not have.
+- `bad`: the parser refused it.
+- `contract`: a `!` line, which the contract layer answers itself.
+
+`q` is how long the command waited on the board, in milliseconds, from its arrival on the radio. The command shows up to
+its first space and at most 40 characters.
+
+The trace is never saved: a restart turns it off, and so do 30 minutes. `#PSS` works with it off too. Its counts are
+since the start, or since the trace was last turned on. `dropped` counts commands lost because the board's queue of 48
+was full. `lost` counts answers the radio would not take. On the USB console the same switch is `trace on`,
+`trace off` and `trace`.
+
+With the Signal Booster, the answers are in its log, not in the reply of `/api/wcb/command`.
+
 ## Updates
 
 After the first flash the board can stay in the dome. An update goes from a computer into the USB port of **any WCB that
