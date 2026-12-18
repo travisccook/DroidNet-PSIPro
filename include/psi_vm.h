@@ -1069,6 +1069,11 @@ static void vmStep() {
   const bool noDelay = g_vmFlags & VMF_IMMEDIATE;
 #endif
   bool stale = false;   // a mode was run from inside one of this step's shows (above)
+  // Asked before every store into the VM's state. It asks the run count again, and not only the flag the shows
+  // set: a mode can also be run under a step that never shows (an I2C line during the clear of a blank step),
+  // and that step's stores would put the old program's place under the new mode. The few instructions between
+  // this test and the store stay open.
+#define VM_STALE() (stale || VM_RAN_UNDER())
   for (;;) {
     uint8_t rep = 1;
     uint8_t op = pgm_read_byte(pc++);
@@ -1080,7 +1085,7 @@ static void vmStep() {
         fill_solid(leds, NUM_LEDS, vmColor(pgm_read_byte(pc++)));
         break;
       case OP_LOOPSTART:
-        if (stale) break;
+        if (VM_STALE()) break;
         g_vmLoopPtr = pc;
         g_vmPC = pc;
         break;
@@ -1139,7 +1144,7 @@ static void vmStep() {
         FastLED.show(brightness());                       // the show, as upstream's functions set it
         if (VM_RAN_UNDER()) stale = true;
         if (!VM_NO_DELAY()) set_delay(d);                 // (the rebel symbol: neither; see vmPlay())
-        if (stale) return;
+        if (VM_STALE()) return;
         if (g_vmRepLeft == 0) g_vmRepLeft = rep;
         if (--g_vmRepLeft == 0) {
           g_vmPC = pc;
@@ -1156,7 +1161,7 @@ static void vmStep() {
         FastLED.show(brightness());
         if (VM_RAN_UNDER()) stale = true;
         set_delay(random(lo, hi));
-        if (stale) return;
+        if (VM_STALE()) return;
         g_vmPC = pc;
         vmMaybeCountLoop(pc);  // see vmMaybeCountLoop's comment
         return;
@@ -1177,7 +1182,7 @@ static void vmStep() {
         // comment for why that specific lateness is the one case that
         // renders a whole extra, unwanted pass).
         FastLED.clear();
-        if (stale) return;
+        if (VM_STALE()) return;
         g_vmPC = pc;
         vmMaybeCountLoop(pc);  // see vmMaybeCountLoop's comment
         return;
@@ -1231,7 +1236,7 @@ static void vmStep() {
       // OP_MUL_RAND landed Task 12 above — vmc_fadeout.)
       case OP_END:
       default:
-        if (stale) return;
+        if (VM_STALE()) return;
         if (g_vmFlags & VMF_ONESHOT) {
           g_vmDone = true;                     // hold display; lifecycle below restores
           return;

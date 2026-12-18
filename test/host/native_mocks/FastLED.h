@@ -68,6 +68,9 @@ template <uint8_t DATA_PIN, EOrder RGB_ORDER = RGB> class WS2812 {};
 // golden driver; every show() (with or without explicit scale) emits a frame.
 inline void (*g_frame_hook)(const CRGB* leds, int n, uint8_t scale) = nullptr;
 
+// Called at the start of every clear(): where a test lets an interrupt land in a step that shows nothing.
+inline void (*g_clear_hook)() = nullptr;
+
 #ifdef PSI_FRAME_GATE
 #define PSI_FRAME_GATE_WIRED 1             // ContractPSI.h refuses to build without it
 int PSI_FRAME_GATE(const CRGB* leds, uint8_t n, uint8_t scale);       // src/contract/ContractPSI.h
@@ -79,7 +82,7 @@ struct CFastLED {
   template <template <uint8_t, EOrder> class CHIPSET, uint8_t DATA_PIN, EOrder RGB_ORDER>
   void addLeds(CRGB* l, int n) { m_leds = l; m_n = n; }
   void setBrightness(uint8_t s) { m_Scale = s; }
-  void clear() { if (m_leds) memset((void*)m_leds, 0, (size_t)m_n * sizeof(CRGB)); }
+  void clear() { if (g_clear_hook) g_clear_hook(); if (m_leds) memset((void*)m_leds, 0, (size_t)m_n * sizeof(CRGB)); }
   void show(uint8_t scale) {
 #ifdef PSI_FRAME_GATE                      // the same hook, at the same place, as include/FastLED.h
     if (m_leds && m_n > 0) {

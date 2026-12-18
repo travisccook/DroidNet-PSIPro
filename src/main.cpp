@@ -490,7 +490,9 @@ void setup() {
   }
 
   value = PSI_SETTING_READ(internalBrightnessAddress);
-  globalBrightnessValue = value;
+  // Only a value the 2P command can have stored (0-200). A cell never written reads 255, on the Pro Micro: the
+  // compiled default (20) stays, where upstream ran a blank board at 255 after a 1P1.
+  if (value <= 200) globalBrightnessValue = value;
   DEBUG_PRINT("Global LED Brightness set to :"); DEBUG_PRINT_LN(globalBrightnessValue);
   // No second setBrightness() here: a plain show() keeps the boot scale (10), as the golden frames record.
   

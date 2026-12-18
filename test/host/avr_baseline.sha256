@@ -1,6 +1,9 @@
 # SHA-256 of the Pro Micro firmware.hex images at 4ee332b, built with PSI_WDP_FW=4ee332b (test/host/avr_identity.sh).
 # Copyright (c) 2026 Travis Cook. SPDX-License-Identifier: MIT
 # toolchain atmelavr=5.1.0 toolchain-atmelavr=1.70300.191015 framework-arduino-avr=5.2.0
+# Moved 2026-12-18 (a blank brightness cell keeps the default; an I2C line inside a clear), on Linux. The PSIPro line
+# was the same on Linux and macOS before the move. The PSIPro-i2c line was not: at 3b4c6c4 the Linux build is
+# 2a45e87c... against the macOS 4d7fab04..., the same size. So on macOS expect PSIPro-i2c to differ, and move it there.
 # <sha256>  <env>  <bytes of hex>
-4e455206a5b0d260059487b21d8fdf13d9a2446e4fccca9bb460b7d41d4333fd  PSIPro  79819
-4d7fab04200269666a13638467e62ea8886c1191851e50c044c4a2aa23e7d01d  PSIPro-i2c  47841
+3408ccbcdcc7aff89a004ab62d5a707c2685f5f50098aa19af7af4e416d10abc  PSIPro  79840
+eecad7ee5297e8613539f466be633b726ab985686f11ded88ad95f95940539c1  PSIPro-i2c  47927

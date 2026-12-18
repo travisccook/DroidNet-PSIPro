@@ -16,12 +16,14 @@ F="-std=gnu++17 -O1 -fsigned-char -w -I . -I native_mocks -I ../../include"
 # layer), and PSIPro-i2c (the I2C intake, no contract layer). Every row holds for both.
 "$CXX" $F '-DWDP_FW="x"' -DPSI_NO_STRIP_LOOKS diff_upstream.cpp -o "$T/diff_fork" || exit 1
 "$CXX" $F '-DWDP_FW="x"' -DPSI_NO_STRIP_LOOKS -DPSI_ENABLE_I2C -DPSI_NO_CONTRACT diff_upstream.cpp -o "$T/diff_fork_i2c" || exit 1
+# run <binary> <out> <args...>: a harness that dies leaves a short file, which would read as "diff".
+run() { b=$1; shift; "$T/$b" "$@" 2>/dev/null || { echo "FAIL: '$name': $b exited $?"; bad=1; }; }
 row() {
   want=$1; name=$2; shift 2; n=$((n + 1))
   [ "${STRICT:-0}" = 1 ] && want=same
-  "$T/diff_up" "$T/up.txt" "$@" 2>/dev/null
-  "$T/diff_fork" "$T/fork.txt" "$@" 2>/dev/null
-  "$T/diff_fork_i2c" "$T/fork_i2c.txt" "$@" 2>/dev/null
+  run diff_up "$T/up.txt" "$@"
+  run diff_fork "$T/fork.txt" "$@"
+  run diff_fork_i2c "$T/fork_i2c.txt" "$@"
   for f in fork fork_i2c; do
     if cmp -s "$T/up.txt" "$T/$f.txt"; then got=same; else got=diff; fi
     [ "$got" = "$want" ] || { echo "FAIL: '$name' is $got on $f, expected $want"; bad=1; }
@@ -31,8 +33,8 @@ row() {
 # the fork's I2C build can take.
 rowi() {
   want=$1; name=$2; shift 2; n=$((n + 1))
-  "$T/diff_up" "$T/up.txt" "$@" 2>/dev/null
-  "$T/diff_fork_i2c" "$T/fork_i2c.txt" "$@" 2>/dev/null
+  run diff_up "$T/up.txt" "$@"
+  run diff_fork_i2c "$T/fork_i2c.txt" "$@"
   if cmp -s "$T/up.txt" "$T/fork_i2c.txt"; then got=same; else got=diff; fi
   [ "$got" = "$want" ] || { echo "FAIL: '$name' is $got on fork_i2c, expected $want"; bad=1; }
 }

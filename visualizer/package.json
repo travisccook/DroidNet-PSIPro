@@ -4,8 +4,7 @@
   "description": "PSI Pro LED Visualizer",
   "scripts": {
     "build": "node build.js",
-    "watch": "node build.js --watch",
-    "test": "node tests/run-tests.js"
+    "watch": "node build.js --watch"
   },
   "devDependencies": {
     "esbuild": "^0.19.0"
