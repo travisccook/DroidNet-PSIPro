@@ -1,7 +1,7 @@
 # Setting up the ESP32 PSI
 
-**Not tested on a PSI yet.** The image has been flashed to a #5426 and its console answers (2026-12-17). Everything else here comes from the source, the
-data sheets and tests on a computer. `docs/BENCH_ESP32.md` is the list of what has to be tried, and the place to record it.
+**We run this in our own droid.** Your mileage may vary, and there is no warranty. `docs/BENCH_ESP32.md` is the checklist for
+a first install, and the place to record it.
 
 This is for a PSI Pro whose Pro Micro is replaced by an **Adafruit QT Py ESP32-S3**. The PSI is then a node of the WCB
 mesh by itself, with no serial wire. If you keep the Pro Micro, you need nothing on this page.

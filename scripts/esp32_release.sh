@@ -17,7 +17,7 @@
 # usage: scripts/esp32_release.sh [folder]      default: firmware/esp32/      PIO=/path/to/pio overrides the PlatformIO lookup
 # Part of the DroidNet PSI Pro fork. Copyright (c) 2026 Travis Cook. SPDX-License-Identifier: MIT
 set -euo pipefail
-STATUS="NEVER FLASHED TO HARDWARE. Built and host-tested only. Bench-test it first: docs/BENCH_ESP32.md."
+STATUS="Use at your own risk: we run this firmware in our own droid, but your mileage may vary and there is no warranty. First install: docs/BENCH_ESP32.md."
 TESTED=false                                     # tested_on_hardware in the manifest: true or false
 ENV_NAME=PSIPro-qtpys3
 

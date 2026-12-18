@@ -12,7 +12,7 @@ There are two senders:
 
 The second is in another repository, DroidNetSignalBooster, on a branch. It is **not released yet**.
 
-**Not tested on hardware.** The source is `src/mesh/update_core.h` and `src/esp32/update_flash.h`. The protocol is the WCB
+The source is `src/mesh/update_core.h` and `src/esp32/update_flash.h`. The protocol is the WCB
 firmware's own (`WCB_OTA.h`, read at version 7.1.2). WCBs need no change. It uses no Wi-Fi network, and nothing
 outside the sender, one WCB and the board.
 

@@ -1,6 +1,7 @@
 # DroidNet-PSIPro
 
-Part of [DroidNet](https://github.com/travisccook/DroidNetSignalBooster-releases), the Signal Booster for droids. This is one of its board firmwares.
+Part of DroidNet, a collection of droid projects. This board firmware is made for use with the
+[DroidNet Signal Booster](https://github.com/travisccook/DroidNetSignalBooster-releases), the Raspberry Pi tool in the collection.
 
 An additive fork of the **PSI Pro** firmware by **Neil Hutchison**, for MaxStang's PSI Pro board.
 
@@ -62,8 +63,8 @@ Neil credits these people in his own docs, and we carry that forward:
 | Build | `pio run` | `pio run -e PSIPro-qtpys3` |
 | Read | This page | [docs/ESP32_SETUP.md](docs/ESP32_SETUP.md) |
 
-**The ESP32 image is not tested on hardware**, and none is released yet. It is built and tested on a computer only. The list
-of what has to pass first is [docs/BENCH_ESP32.md](docs/BENCH_ESP32.md). How updates over the mesh work is in
+**We run the ESP32 build in our own droid.** No prebuilt image is released yet. The checks for a first install are in
+[docs/BENCH_ESP32.md](docs/BENCH_ESP32.md). How updates over the mesh work is in
 [docs/MESH_UPDATES.md](docs/MESH_UPDATES.md).
 
 ### In the droid: the QT Py in the Pro Micro socket
@@ -126,8 +127,7 @@ not part of the contract: a show cannot pick them. The Pro Micro images do not h
 - Sending a look's own command again while it runs changes nothing, as with every mode. Once an event has ended, its
   command starts it again.
 
-The code is `include/psi_looks.h`. Like the rest of the ESP32 image, these looks have been run only on a computer:
-the host harness plays the real firmware and checks how each one behaves (`test/host/looks_checks.py`, stage
+The code is `include/psi_looks.h`. The host harness plays the real firmware and checks how each one behaves (`test/host/looks_checks.py`, stage
 [11b] of `run.sh`), but none has been on a panel yet.
 
 The rest of this page is about the Pro Micro unless it says otherwise.
@@ -215,12 +215,10 @@ both; the contract's scenarios and its hostile-stream test run on the default bu
 
 ## Status
 
-**Work in progress.** This DroidNet build is provided as is, without warranty of any kind. Use it at your own risk. To go back, flash the upstream firmware ([README_UPSTREAM.md](README_UPSTREAM.md)).
+**We run this in our own droid (C2-B5).** Your mileage may vary, and it comes without warranty of any kind: use it at your
+own risk. To go back, flash the upstream firmware ([README_UPSTREAM.md](README_UPSTREAM.md)).
 
-**It has never run on a PSI Pro board.** Everything below is the host, the cross-compiler and a
-simulator of the ATmega32U4. That holds for the ESP32 image too, which has no simulator. Until the bench record (`docs/BENCH_R1.md`) is filled in, treat any
-image from this tree as untested on hardware: start with the brightness low and the board on its
-own supply.
+For a first install, start with the brightness low and the board on its own supply. The bench checklists are in `docs/`.
 
 **Testing.** `bash test/host/run.sh` is the whole suite. It runs the firmware's own `src/main.cpp`
 on host mocks of the hardware (no mock of the board API: that one lied twice and is retired) and

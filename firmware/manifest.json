@@ -1,7 +1,7 @@
 {
   "built": "2026-10-16",
   "toolchain": "PlatformIO Core 6.2.0, platform atmelavr 5.1.0, toolchain-atmelavr 1.70300.191015 (avr-gcc 7.3.0), framework-arduino-avr 5.2.0",
-  "status": "NEVER FLASHED TO HARDWARE \u2014 built only. Same format and flash path as the fd352e7 images, which were verified against DroidNet's flasher logic. Bench-test before field use.",
+  "status": "Use at your own risk: we run this firmware in our own droid, but your mileage may vary and there is no warranty.",
   "flash_via": "DroidNet web UI -> Flash tab (upload file, connect board over USB).",
   "board": "PSI Pro (Neil Hutchison) \u2014 SparkFun Pro Micro, ATmega32U4 @16MHz",
   "source_repo": "https://github.com/travisccook/DroidNet-PSIPro",

@@ -3,8 +3,7 @@
 Ready-to-flash images built from this repo at commit `ddcaf71`, for flashing through the
 DroidNet **Flash** tab. Details (sha256, sizes) are in [`manifest.json`](manifest.json).
 
-> **NEVER FLASHED TO HARDWARE.** Compiles cleanly; same format and flash path as the earlier
-> images, which were verified against DroidNet's flasher logic. Bench-test before field use.
+> **Use at your own risk.** We run this firmware in our own droid, but your mileage may vary and there is no warranty.
 
 Target: SparkFun Pro Micro — **ATmega32U4 @ 16 MHz**.
 

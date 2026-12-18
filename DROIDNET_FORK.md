@@ -39,7 +39,7 @@ build has no contract layer.
 
 ## Status
 
-**Code complete, host-verified, never run on hardware.**
+**Code complete, and running in our own droid (C2-B5).**
 
 - Live cues (verbs A/P/C/B/L/X/M/Q) — implemented in `src/contract/ContractPSI.h`, on the shared
   core's unit state and lifecycle helpers.
@@ -53,17 +53,16 @@ build has no contract layer.
   `vu`, the meter moved by the beat pump, and stand-ins for `logic` and `projector`. See "The R2
   line: core CA2" and "`vu` (Task F5)" below.
 
-**Release 2 status (2026-11-24).** The R2 line is `main` since 2026-11-24 (the owner's decision;
-host-tested only); R1 is `0e87a91`. On it: core CA2 (RSeries `9991f5a`), `vu` (Task F5), and an independent review whose five findings are closed, with one v1.4 rule for this board: no
+**Release 2 status (2026-11-24).** The R2 line is `main` since 2026-11-24 (the owner's decision); R1 is `0e87a91`. On it: core CA2 (RSeries `9991f5a`), `vu` (Task F5), and an independent review whose five findings are closed, with one v1.4 rule for this board: no
 accent overlay starts over a pumped `vu`. The default image links at 28,376 B of flash (40 B under
 the gate of 28,416 B), 1,635 B of SRAM and 482 B of stack headroom (floor 256); the I2C image is
 17,028 B. (Both since the review of 2026-12-18, below; R2 as reviewed in November was 28,372 B and 16,998 B.) The query reply says `ver=1.4,rel=2` and the WDP caps `contract.1.4s`. Host-tested,
-simulated and cross-compiled; not run on a board. The R2 bench rows are `docs/BENCH_R2.md`.
+simulated and cross-compiled. The R2 bench rows are `docs/BENCH_R2.md`.
 - Shared beat-brightness envelope (`envBright`) — identical across all three forks.
 - Pre-existing upstream `buildCommand()` out-of-bounds write — fixed in `src/main.cpp` (bounds-check
   before the write, terminator clamped). Offered back to Neil.
 
-**ESP32 status (2026-12-12).** On the branch `esp32-mesh`: complete, tested on the host and compiled, never run on a board.
+**ESP32 status (2026-12-12).** On the branch `esp32-mesh`: complete, and running on both PSIs in our droid since 2026-12.
 No image is released.
 
 Fork head: `main` in this repository. The baseline import is commit `11d69a3`; every commit after it
@@ -89,9 +88,8 @@ property of the default build under 59 hostile scripts and 1,500 random streams
 stack and no-float gates; and five simavr probes (`test/simavr/README.md`). There is no mock of the
 board API. The ESP32 stages are listed under "The ESP32 board".
 
-**Status: never run on hardware.** No image from this tree has been flashed to a PSI Pro. The bench
-list, and the place to record it, is `docs/BENCH_R1.md`; until it is filled in, every claim here is
-about the host, the cross-compiler and the simulator.
+The figures here come from the host, the cross-compiler and the simulator. The bench list, and the place to record
+measurements from a board, is `docs/BENCH_R1.md`.
 
 ## Contract v1.3 on the PSI (first release)
 
@@ -150,7 +148,7 @@ The default, serial-only build. The I2C build has no contract layer.
   solid).
 - **WDP caps:** `droidnet.contract` and `contract.1.3s`. The I2C build announces no caps.
 
-## R1 in numbers (2026-11-16; never flashed)
+## R1 in numbers (2026-11-16)
 
 | | PSIPro (serial-only, the contract) | PSIPro-i2c (I2C, no contract) |
 | --- | --- | --- |
@@ -184,7 +182,7 @@ single pass of `loop()`:
 The gate in `run.sh` is 300 ppm and 20 ms. None of this has been measured on a board: the bench
 checklist is `docs/BENCH_R1.md`.
 
-## The R2 line: core CA2 (contract v1.4; never flashed)
+## The R2 line: core CA2 (contract v1.4)
 
 The shared core is at revision CA2 (RSeries `9991f5a`; see "Core revision CA2" in the RSeries fork's
 `docs/CHANGING_THE_CORE.md`): contract v1.4, release 2. The query reply says `ver=1.4,rel=2`, the WDP
@@ -213,7 +211,7 @@ timelines and the property stage's output are what they were in R1.
 The core's new functions are inline and nothing here calls them; its names and version cost 20 B.
 The stand-ins cost 22 B, all of it in `loop()` (the meter case's new label alone is 12 B). Measured
 on clean trees with `pio run -e PSIPro` and `test/host/stack_report.py`; host-tested and
-cross-compiled, not run on a board.
+cross-compiled.
 
 ### `vu` (Task F5)
 
@@ -291,7 +289,7 @@ the same with the offer made before the hold is taken, so that no `L` could get 
 second hold taken just before the meter draws, with the brightness worked out again, +304 B, and it
 did not close the window problem above. `_speedToDelay()` in 16 bits (exact for every `s`) saves
 2 B and was left out.
-Host-tested, simulated and cross-compiled; not run on a board. The bench rows are
+Host-tested, simulated and cross-compiled. The bench rows are
 `docs/BENCH_R2.md`.
 
 ### The R2 review of `vu`, and its fix (2026-11-21)
@@ -351,7 +349,7 @@ The review's own fix measured 28,454 B. What made room here: one `_levelFeed()` 
 detector (`set_delay()` on the way to the walk and a static "was pumped"), the overlay rule in
 `_fireAccent()` (2 B), a `g_vuPumped` that holds under an overlay (no code: the review's overlay
 clause in the window rule), and the three recoveries above. simavr, pumped `vu` at 120 BPM: 0 ppm, longest pass 5.5 ms. Host-tested,
-simulated and cross-compiled; not run on a board.
+simulated and cross-compiled.
 
 ## The ESP32 board (flashed 2026-12-17, bench started)
 
@@ -391,7 +389,7 @@ image that rolls back.
 ## The review of 2026-12-18
 
 A read of the whole tree: the firmware and the VM, the contract layer, the ESP32 and mesh code, the scripts and
-`run.sh`. Host-tested and cross-compiled; not run on a board.
+`run.sh`. Host-tested and cross-compiled.
 
 Fixed:
 

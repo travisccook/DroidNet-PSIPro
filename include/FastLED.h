@@ -41,9 +41,8 @@
 // FastLED is (c) Daniel Garcia and contributors, MIT-licensed; its behaviour is the
 // reference these oracles hold this file to. It is matched, not copied.
 //
-// NEVER FLASHED. This driver is cross-compiled and host-proven; the bit timing has
-// been cycle-counted against the linked ELF but not yet seen on a scope. The README's
-// STOP section still governs: no line here claims bench verification.
+// This driver is cross-compiled and host-proven; the bit timing has been cycle-counted
+// against the linked ELF, not measured on a scope.
 
 #ifndef DROIDNET_FASTLED_H
 #define DROIDNET_FASTLED_H

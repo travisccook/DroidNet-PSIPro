@@ -3,9 +3,8 @@
 Branch `feature/fastled-driver`. This records what was proven for the swap of
 `fastled/FastLED @ 3.5.0` for the from-scratch driver `include/FastLED.h`.
 
-**Status: cross-compiled + host-proven, NEVER FLASHED.** Every result below comes
-from the host toolchain and the linked ELF. Nothing here has been on hardware; the
-README's STOP section still governs the first flash.
+**Status: cross-compiled + host-proven.** Every result below comes from the host
+toolchain and the linked ELF.
 
 ## What changed
 

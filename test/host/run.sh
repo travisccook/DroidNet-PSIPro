@@ -514,7 +514,7 @@ echo "using $PIO"
 echo "cross-compiles for the real MCU (ATmega32U4 (SparkFun Pro Micro)) OK"
 echo "    BOTH configs built: PSIPro (serial-only, the contract layer) and PSIPro-i2c (the I2C"
 echo "    intake, no contract layer) — sizes below."
-echo "    (a successful LINK is not a bench test: this firmware has never been flashed.)"
+echo "    (a successful LINK is not a bench test.)"
 echo
 echo "    NOTE: this board's flash budget is the tight one — 28,672 B usable, and the"
 echo "    stock upstream firmware already used 87.6% of it. The linker enforces the"
