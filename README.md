@@ -83,7 +83,7 @@ Two socket pins and one wire carry everything:
 | --- | --- | --- |
 | Socket GND, beside RAW | GND | fit |
 | Socket pin 4 (LED data) | TX (GPIO 5) | fit |
-| A **+5** pin on the back: the middle column of SERIAL, or the +5 row of I2C | 5V **through a Schottky diode, band toward the QT Py**, or the BAT pad with no diode | a wire |
+| A **+5** pin on the back: the middle column of SERIAL, or the +5 row of I2C | 5V **through a Schottky diode, band toward the QT Py** (a wire straight to the pin, no header pin in that hole) | a wire |
 
 - **Four more pins may be fitted, only to hold the board:** the two GND sockets above 2 (QT Py A2, A3), A3 (MI)
   and A2 (SCK). Measure the socket's A2 and A3 first: both must read about 0 V.
