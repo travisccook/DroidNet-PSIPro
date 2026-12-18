@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QT Py in the PSI Pro socket</title>
+<meta name="claude:search" content="A wiring diagram of an Adafruit QT Py ESP32-S3 plugged into the Pro Micro socket of a PSI Pro LED panel: which pins to fit, which to leave out, and the 5 V wire with its diode.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141118);--ink:light-dark(#17131c,#ece8f2);--soft:light-dark(#5b5466,#a9a1b5);--rule:light-dark(#e4dfea,#2c2633);
+--pcb:#4b2a73;--pad:#d8a842;--i2c:light-dark(#1f6fd1,#5aa2ff);--oe:light-dark(#6b7a8f,#9fb0c6);--p5:light-dark(#d1281f,#ff5a4f);--p3:light-dark(#d97706,#ffa431);--scl:light-dark(#0b8f7c,#3fd3bd);--fit:#22b35e;--no:light-dark(#d1281f,#ff5a4f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05;font-weight:800;margin:0 0 10px;letter-spacing:-.01em}
+h2{font-size:24px;line-height:1.15;margin:0 0 12px;font-weight:800}
+p{margin:0 0 12px;max-width:68ch}
+.lede{color:var(--soft);font-size:17px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:start}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0}
+.scroll{overflow-x:auto}
+svg.board{display:block;width:100%;min-width:680px;height:auto}
+figcaption{color:var(--soft);font-size:14px;margin-top:10px;max-width:80ch}
+.key{display:grid;gap:10px;margin:0 0 22px;padding:0;list-style:none;font-size:15px}
+.key li{display:flex;gap:10px;align-items:center}
+.key svg{flex:none}
+.side h3{font-size:16px;margin:0 0 6px}
+.side p{font-size:15px}
+.pcb{fill:var(--pcb)}.hole{fill:var(--bg);stroke:#c9a24a;stroke-width:.5}
+.pad{fill:var(--pad)}.drill{fill:#241536}
+.silk{fill:#f4eefb;font:600 1.3px Overpass,sans-serif}
+.sock{fill:#e7dcf5;font:600 1.15px 'Overpass Mono',monospace}
+.term{fill:#2f8f4e;stroke:#1d5e33;stroke-width:.3}
+.plug{fill:#232026;stroke:#000;stroke-width:.2}
+.cable{fill:none;stroke:#2b2730;stroke-width:1.3;stroke-linecap:round}
+:root[data-theme=dark] .cable{stroke:#6a6372}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .cable{stroke:#6a6372}}
+.jewel{fill:#1d2b22;stroke:#0f1712;stroke-width:.4}.led{fill:#e9f3ff;stroke:#9ab;stroke-width:.15}
+.qt{fill:#17171c;stroke:#000;stroke-width:.3;opacity:.93}
+.usb{fill:#c4c7cc;stroke:#7c8086;stroke-width:.25}
+.qtname{fill:#9aa0a8;font:600 1.25px Overpass,sans-serif}
+.qtl{fill:#fff;font:600 1.2px 'Overpass Mono',monospace}.arr{fill:#9aa0a8;font-weight:400}
+.plugout{fill:none;stroke:var(--soft);stroke-width:.3;stroke-dasharray:.9 .6}
+.fit{fill:var(--fit);stroke:#fff;stroke-width:.25}
+.nofit{fill:#17171c;stroke:var(--no);stroke-width:.35}.nofitx{stroke:var(--no);stroke-width:.35;stroke-linecap:round}
+.opt{fill:#17171c;stroke:#8d8d96;stroke-width:.3}
+.halo{fill:none;stroke:var(--bg);stroke-width:1.1;opacity:.85}
+.w{fill:none;stroke-width:.5;stroke-linecap:round}
+.w.i2c{stroke:var(--i2c)}.w.scl{stroke:var(--scl)}.call.scl{fill:var(--scl);font-weight:700}.w.oe{stroke:var(--oe);stroke-dasharray:1 .7}.w.p5{stroke:var(--p5)}.w.p3{stroke:var(--p3)}
+.ring{fill:none;stroke-width:.4}.ring.i2c{stroke:var(--i2c)}.ring.scl{stroke:var(--scl)}.ring.oe{stroke:var(--oe)}
+svg.zoom{display:block;width:100%;min-width:520px;height:auto}
+.edge{stroke:var(--soft);stroke-width:.15;stroke-dasharray:.5 .4}
+.trace{stroke:#9b7fd0;stroke-width:.35;stroke-dasharray:.35 .3;opacity:.9}
+.halo2{fill:none;stroke:var(--bg);stroke-width:.9}
+.w2{fill:none;stroke-width:.42;stroke-linejoin:round;stroke-linecap:round}.w2.i2c{stroke:var(--i2c)}.w2.scl{stroke:var(--scl)}.w2.oe{stroke:var(--oe);stroke-dasharray:.8 .5}
+.zl{fill:var(--soft);font:400 .85px Overpass,sans-serif}
+.zsilk{fill:#e7dcf5;font:600 .8px 'Overpass Mono',monospace}
+.zrow{fill:var(--ink);font:600 .9px 'Overpass Mono',monospace}
+.ztag{font:700 .9px Overpass,sans-serif}.ztag.i2c{fill:var(--i2c)}.ztag.scl{fill:var(--scl)}.ztag.oe{fill:var(--oe)}
+.qtl2{fill:#fff;font:600 .85px 'Overpass Mono',monospace}
+.oe h3{font-size:17px;margin:18px 0 6px}
+.diode{fill:#202020}.dbar{stroke:#ddd;stroke-width:.4}
+.pca{fill:#1f4f8f}.pcal{fill:#e8f0ff;font:600 1.15px 'Overpass Mono',monospace}.pcan{fill:#e8f0ff;font:700 1.5px Overpass,sans-serif}
+.srv{fill:#141414;stroke:#555;stroke-width:.15}
+.cab{stroke:#77707f;stroke-width:.45}.cabv{stroke:var(--p5)}
+.cut{stroke:var(--no);stroke-width:.45;stroke-linecap:round}
+.call{fill:var(--ink);font:400 1.55px Overpass,sans-serif}
+.call.i2c{fill:var(--i2c);font-weight:700}.call.oe{fill:var(--oe);font-weight:700}.call.p5{fill:var(--p5);font-weight:700}.call.p3{fill:var(--p3);font-weight:700}
+.call.silkc{fill:#f4eefb;font:600 1.2px Overpass,sans-serif}.call.cutl{fill:var(--no);font-weight:700}.call.warn{fill:var(--soft)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:32px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:13px;color:var(--soft);font-weight:600}
+td.m{font-family:'Overpass Mono',monospace;white-space:nowrap}
+.s{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.s.yes{background:var(--fit)}.s.no{background:var(--no)}.s.opt{border:2px solid #8d8d96}
+ol.steps{margin:0;padding-left:22px}ol.steps li{margin-bottom:10px;max-width:68ch}
+.sw{display:inline-block;width:22px;height:4px;border-radius:2px;vertical-align:4px;margin-right:6px}
+.alt{background:light-dark(#f6f2fa,#1c1822)}
+pre{background:light-dark(#f1ecf6,#0e0c12);padding:14px 16px;border-radius:8px;font:14px/1.5 'Overpass Mono',monospace;margin:0}
+.codehead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+button{font:600 15px Overpass,sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--i2c);outline-offset:2px}
+.note{font-size:14px;color:var(--soft)}
+a{color:var(--i2c)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+.fn{fill:var(--soft);font:400 1.35px Overpass,sans-serif}.fnled{fill:var(--fit);font:700 1.35px Overpass,sans-serif}
+.panel{fill:#1b1b20;stroke:#000;stroke-width:.3}.pled{fill:#ff5a4f}
+.hdr{fill:var(--pcb)}.hdrl{fill:#f4eefb;font:600 1.15px Overpass,sans-serif}
+.w.p5d{stroke:var(--fit);stroke-width:.55}
+</style></head>
+<body>
+<section class="band"><div class="wrap">
+<h1>A QT Py ESP32-S3 in the PSI Pro's Pro Micro socket</h1>
+<p class="lede">Two socket pins and one 5 V wire carry everything: ground, and the LED data on socket pin 4. Four more pins may be fitted only to hold the board. The rest stay off, because the socket pins under them can carry 5 V. Drawn from docs/ESP32_SETUP.md. The pin order is the Pro Micro's; the board outline and the SERIAL header are only sketched.</p>
+<figure>
+<div class="scroll">
+<svg class="board" viewBox="-44 -11 120 75" role="img" aria-label="The QT Py sits in the seven socket positions at the USB end of each row of the PSI Pro's Pro Micro socket. Only GND and TX (GPIO 5, on socket pin 4, the LED data) are needed. A2, A3, MI and SCK may be fitted to hold it. The others stay off. A red wire brings 5 V from a +5 pin through a diode to the QT Py's 5V pin.">
+<rect class="pcb" x="-6" y="4" width="47.3" height="42" rx="2.5"/>
+<text class="silk" x="17.6" y="44.2" text-anchor="middle">PSI Pro, back: the Pro Micro socket</text>
+<circle class="pad" cx="10.0" cy="14.0" r=".85"/><circle class="drill" cx="10.0" cy="14.0" r=".4"/>
+<circle class="pad" cx="10.0" cy="16.54" r=".85"/><circle class="drill" cx="10.0" cy="16.54" r=".4"/>
+<circle class="pad" cx="10.0" cy="19.08" r=".85"/><circle class="drill" cx="10.0" cy="19.08" r=".4"/>
+<circle class="pad" cx="10.0" cy="21.62" r=".85"/><circle class="drill" cx="10.0" cy="21.62" r=".4"/>
+<circle class="pad" cx="10.0" cy="24.16" r=".85"/><circle class="drill" cx="10.0" cy="24.16" r=".4"/>
+<circle class="pad" cx="10.0" cy="26.7" r=".85"/><circle class="drill" cx="10.0" cy="26.7" r=".4"/>
+<circle class="pad" cx="10.0" cy="29.240000000000002" r=".85"/><circle class="drill" cx="10.0" cy="29.240000000000002" r=".4"/>
+<circle class="pad" cx="10.0" cy="31.78" r=".85"/><circle class="drill" cx="10.0" cy="31.78" r=".4"/>
+<text class="sock" x="8.5" y="32.230000000000004" text-anchor="end">5</text>
+<circle class="pad" cx="10.0" cy="34.32" r=".85"/><circle class="drill" cx="10.0" cy="34.32" r=".4"/>
+<text class="sock" x="8.5" y="34.77" text-anchor="end">6</text>
+<circle class="pad" cx="10.0" cy="36.86" r=".85"/><circle class="drill" cx="10.0" cy="36.86" r=".4"/>
+<text class="sock" x="8.5" y="37.31" text-anchor="end">7</text>
+<circle class="pad" cx="10.0" cy="39.4" r=".85"/><circle class="drill" cx="10.0" cy="39.4" r=".4"/>
+<text class="sock" x="8.5" y="39.85" text-anchor="end">8</text>
+<circle class="pad" cx="10.0" cy="41.94" r=".85"/><circle class="drill" cx="10.0" cy="41.94" r=".4"/>
+<text class="sock" x="8.5" y="42.39" text-anchor="end">9</text>
+<circle class="pad" cx="25.24" cy="14.0" r=".85"/><circle class="drill" cx="25.24" cy="14.0" r=".4"/>
+<circle class="pad" cx="25.24" cy="16.54" r=".85"/><circle class="drill" cx="25.24" cy="16.54" r=".4"/>
+<circle class="pad" cx="25.24" cy="19.08" r=".85"/><circle class="drill" cx="25.24" cy="19.08" r=".4"/>
+<circle class="pad" cx="25.24" cy="21.62" r=".85"/><circle class="drill" cx="25.24" cy="21.62" r=".4"/>
+<circle class="pad" cx="25.24" cy="24.16" r=".85"/><circle class="drill" cx="25.24" cy="24.16" r=".4"/>
+<circle class="pad" cx="25.24" cy="26.7" r=".85"/><circle class="drill" cx="25.24" cy="26.7" r=".4"/>
+<circle class="pad" cx="25.24" cy="29.240000000000002" r=".85"/><circle class="drill" cx="25.24" cy="29.240000000000002" r=".4"/>
+<circle class="pad" cx="25.24" cy="31.78" r=".85"/><circle class="drill" cx="25.24" cy="31.78" r=".4"/>
+<text class="sock" x="26.74" y="32.230000000000004">A0</text>
+<circle class="pad" cx="25.24" cy="34.32" r=".85"/><circle class="drill" cx="25.24" cy="34.32" r=".4"/>
+<text class="sock" x="26.74" y="34.77">15</text>
+<circle class="pad" cx="25.24" cy="36.86" r=".85"/><circle class="drill" cx="25.24" cy="36.86" r=".4"/>
+<text class="sock" x="26.74" y="37.31">14</text>
+<circle class="pad" cx="25.24" cy="39.4" r=".85"/><circle class="drill" cx="25.24" cy="39.4" r=".4"/>
+<text class="sock" x="26.74" y="39.85">16</text>
+<circle class="pad" cx="25.24" cy="41.94" r=".85"/><circle class="drill" cx="25.24" cy="41.94" r=".4"/>
+<text class="sock" x="26.74" y="42.39">10</text>
+<path class="plugout" d="M12.9 11.0 V-1.5 H22.3 V11.0"/>
+<rect class="qt" x="8.72" y="10.8" width="17.8" height="21.64" rx="1.2"/>
+<rect class="usb" x="13.2" y="10.3" width="8.9" height="3.4" rx="1.3"/>
+<text class="qtname" x="17.62" y="31.839999999999996" text-anchor="middle">QT Py ESP32-S3</text>
+<circle class="nofit" cx="10.0" cy="14.0" r="1.05"/><path class="nofitx" d="M9.3 13.3 L10.7 14.7 M10.7 13.3 L9.3 14.7"/>
+<text class="qtl" x="11.6" y="14.45">A0</text>
+<text class="sock" x="8.5" y="14.45" text-anchor="end">TX</text>
+<circle class="nofit" cx="10.0" cy="16.54" r="1.05"/><path class="nofitx" d="M9.3 15.84 L10.7 17.24 M10.7 15.84 L9.3 17.24"/>
+<text class="qtl" x="11.6" y="16.99">A1</text>
+<text class="sock" x="8.5" y="16.99" text-anchor="end">RX</text>
+<circle class="opt" cx="10.0" cy="19.08" r="1.0"/>
+<text class="qtl" x="11.6" y="19.529999999999998">A2</text>
+<text class="sock" x="8.5" y="19.529999999999998" text-anchor="end">GND</text>
+<circle class="opt" cx="10.0" cy="21.62" r="1.0"/>
+<text class="qtl" x="11.6" y="22.07">A3</text>
+<text class="sock" x="8.5" y="22.07" text-anchor="end">GND</text>
+<circle class="nofit" cx="10.0" cy="24.16" r="1.05"/><path class="nofitx" d="M9.3 23.46 L10.7 24.86 M10.7 23.46 L9.3 24.86"/>
+<text class="qtl" x="11.6" y="24.61">SDA</text>
+<text class="sock" x="8.5" y="24.61" text-anchor="end">2</text>
+<circle class="nofit" cx="10.0" cy="26.7" r="1.05"/><path class="nofitx" d="M9.3 26.0 L10.7 27.4 M10.7 26.0 L9.3 27.4"/>
+<text class="qtl" x="11.6" y="27.15">SCL</text>
+<text class="sock" x="8.5" y="27.15" text-anchor="end">3</text>
+<circle class="fit" cx="10.0" cy="29.240000000000002" r="1.05"/>
+<text class="qtl" x="11.6" y="29.69">TX·5</text>
+<text class="sock" x="8.5" y="29.69" text-anchor="end">4</text>
+<circle class="nofit" cx="25.24" cy="14.0" r="1.05"/><path class="nofitx" d="M24.54 13.3 L25.939999999999998 14.7 M25.939999999999998 13.3 L24.54 14.7"/>
+<text class="qtl" x="23.639999999999997" y="14.45" text-anchor="end">5V</text>
+<text class="sock" x="26.74" y="14.45">RAW</text>
+<circle class="fit" cx="25.24" cy="16.54" r="1.05"/>
+<text class="qtl" x="23.639999999999997" y="16.99" text-anchor="end">GND</text>
+<text class="sock" x="26.74" y="16.99">GND</text>
+<circle class="nofit" cx="25.24" cy="19.08" r="1.05"/><path class="nofitx" d="M24.54 18.38 L25.939999999999998 19.779999999999998 M25.939999999999998 18.38 L24.54 19.779999999999998"/>
+<text class="qtl" x="23.639999999999997" y="19.529999999999998" text-anchor="end">3V</text>
+<text class="sock" x="26.74" y="19.529999999999998">RST</text>
+<circle class="nofit" cx="25.24" cy="21.62" r="1.05"/><path class="nofitx" d="M24.54 20.92 L25.939999999999998 22.32 M25.939999999999998 20.92 L24.54 22.32"/>
+<text class="qtl" x="23.639999999999997" y="22.07" text-anchor="end">MO</text>
+<text class="sock" x="26.74" y="22.07">VCC</text>
+<circle class="opt" cx="25.24" cy="24.16" r="1.0"/>
+<text class="qtl" x="23.639999999999997" y="24.61" text-anchor="end">MI</text>
+<text class="sock" x="26.74" y="24.61">A3</text>
+<circle class="opt" cx="25.24" cy="26.7" r="1.0"/>
+<text class="qtl" x="23.639999999999997" y="27.15" text-anchor="end">SCK</text>
+<text class="sock" x="26.74" y="27.15">A2</text>
+<circle class="nofit" cx="25.24" cy="29.240000000000002" r="1.05"/><path class="nofitx" d="M24.54 28.540000000000003 L25.939999999999998 29.94 M25.939999999999998 28.540000000000003 L24.54 29.94"/>
+<text class="qtl" x="23.639999999999997" y="29.69" text-anchor="end">RX</text>
+<text class="sock" x="26.74" y="29.69">A1</text>
+<text class="fn" x="-7.5" y="14.45" text-anchor="end">serial</text>
+<text class="fn" x="-7.5" y="16.99" text-anchor="end">serial</text>
+<text class="fn" x="-7.5" y="24.61" text-anchor="end">I2C SDA</text>
+<text class="fn" x="-7.5" y="27.15" text-anchor="end">I2C SCL</text>
+<text class="fnled" x="-7.5" y="29.69" text-anchor="end">LED data</text>
+<text class="fn" x="43" y="14.45">RAW</text>
+<text class="fn" x="43" y="19.529999999999998">reset</text>
+<text class="fn" x="43" y="22.07">VCC</text>
+<text class="fn" x="43" y="29.69">brightness pot</text>
+<text class="fn" x="-7.5" y="39.85" text-anchor="end"></text>
+<path class="w p5d" d="M7.0 29.240000000000002 H-4 V50 H-18"/>
+<rect class="panel" x="-40" y="46" width="22" height="12" rx="1"/>
+<circle class="pled" cx="-37.6" cy="48.3" r=".55"/>
+<circle class="pled" cx="-37.6" cy="50.599999999999994" r=".55"/>
+<circle class="pled" cx="-37.6" cy="52.9" r=".55"/>
+<circle class="pled" cx="-37.6" cy="55.199999999999996" r=".55"/>
+<circle class="pled" cx="-35.45" cy="48.3" r=".55"/>
+<circle class="pled" cx="-35.45" cy="50.599999999999994" r=".55"/>
+<circle class="pled" cx="-35.45" cy="52.9" r=".55"/>
+<circle class="pled" cx="-35.45" cy="55.199999999999996" r=".55"/>
+<circle class="pled" cx="-33.300000000000004" cy="48.3" r=".55"/>
+<circle class="pled" cx="-33.300000000000004" cy="50.599999999999994" r=".55"/>
+<circle class="pled" cx="-33.300000000000004" cy="52.9" r=".55"/>
+<circle class="pled" cx="-33.300000000000004" cy="55.199999999999996" r=".55"/>
+<circle class="pled" cx="-31.150000000000002" cy="48.3" r=".55"/>
+<circle class="pled" cx="-31.150000000000002" cy="50.599999999999994" r=".55"/>
+<circle class="pled" cx="-31.150000000000002" cy="52.9" r=".55"/>
+<circle class="pled" cx="-31.150000000000002" cy="55.199999999999996" r=".55"/>
+<circle class="pled" cx="-29.0" cy="48.3" r=".55"/>
+<circle class="pled" cx="-29.0" cy="50.599999999999994" r=".55"/>
+<circle class="pled" cx="-29.0" cy="52.9" r=".55"/>
+<circle class="pled" cx="-29.0" cy="55.199999999999996" r=".55"/>
+<circle class="pled" cx="-26.85" cy="48.3" r=".55"/>
+<circle class="pled" cx="-26.85" cy="50.599999999999994" r=".55"/>
+<circle class="pled" cx="-26.85" cy="52.9" r=".55"/>
+<circle class="pled" cx="-26.85" cy="55.199999999999996" r=".55"/>
+<circle class="pled" cx="-24.700000000000003" cy="48.3" r=".55"/>
+<circle class="pled" cx="-24.700000000000003" cy="50.599999999999994" r=".55"/>
+<circle class="pled" cx="-24.700000000000003" cy="52.9" r=".55"/>
+<circle class="pled" cx="-24.700000000000003" cy="55.199999999999996" r=".55"/>
+<circle class="pled" cx="-22.550000000000004" cy="48.3" r=".55"/>
+<circle class="pled" cx="-22.550000000000004" cy="50.599999999999994" r=".55"/>
+<circle class="pled" cx="-22.550000000000004" cy="52.9" r=".55"/>
+<circle class="pled" cx="-22.550000000000004" cy="55.199999999999996" r=".55"/>
+<circle class="pled" cx="-20.400000000000002" cy="48.3" r=".55"/>
+<circle class="pled" cx="-20.400000000000002" cy="50.599999999999994" r=".55"/>
+<circle class="pled" cx="-20.400000000000002" cy="52.9" r=".55"/>
+<circle class="pled" cx="-20.400000000000002" cy="55.199999999999996" r=".55"/>
+<circle class="pled" cx="-18.250000000000004" cy="48.3" r=".55"/>
+<circle class="pled" cx="-18.250000000000004" cy="50.599999999999994" r=".55"/>
+<circle class="pled" cx="-18.250000000000004" cy="52.9" r=".55"/>
+<circle class="pled" cx="-18.250000000000004" cy="55.199999999999996" r=".55"/>
+<text class="call" x="-29" y="61.4" text-anchor="middle"><tspan font-weight="700">LED panel</tspan> · data on socket 4 · GPIO 5</text>
+<rect class="hdr" x="43" y="-1" width="20" height="10" rx=".8"/>
+<circle class="pad" cx="49" cy="4.6" r=".85"/><circle class="drill" cx="49" cy="4.6" r=".4"/>
+<circle class="pad" cx="53" cy="4.6" r=".85"/><circle class="drill" cx="53" cy="4.6" r=".4"/>
+<circle class="pad" cx="57" cy="4.6" r=".85"/><circle class="drill" cx="57" cy="4.6" r=".4"/>
+<text class="hdrl" x="53" y="7.2" text-anchor="middle">SERIAL: +5 is the middle pin</text>
+<path class="halo" d="M53 4.6 V-4 H25.24 V14.0"/><path class="w p5" d="M53 4.6 V-4 H25.24 V14.0"/>
+<path class="diode" d="M37 -5.2 V-2.8 L34.7 -4 Z"/><path class="dbar" d="M34.6 -5.3 V-2.7"/>
+<text class="call p5" x="39" y="-8.4" text-anchor="middle">5 V from a +5 pin through a diode, band toward the QT Py,</text>
+<text class="call p5" x="39" y="-6.0" text-anchor="middle">or to the QT Py's BAT pad with no diode</text>
+<text class="call warn" x="12.2" y="1.2" text-anchor="end">USB-C at the same end</text><text class="call warn" x="12.2" y="3.4" text-anchor="end">as the Pro Micro's</text>
+</svg>
+</div>
+<figcaption>Inside the QT Py are its pin names; just outside each pin is the socket pin it lands on, and in the margins what that socket pin does on the PSI. Green: fit it. Grey: may fit, only to hold the board (measure the socket's A2 and A3 first: about 0 V). Red ✕: leave the pin out.</figcaption>
+</figure>
+</div></section>
+</body></html>

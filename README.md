@@ -72,6 +72,10 @@ cut or changed, and the Pro Micro can go back in. The full guide, with the check
 [docs/ESP32_SETUP.md](docs/ESP32_SETUP.md). The same approach puts the FlthyHPs board's QT Py into the Pro Mini
 socket of the Flthy BreakOut.
 
+![The QT Py in the PSI Pro's Pro Micro socket: GND and TX on socket pin 4 fitted, four pins that only hold it, the rest left off, and the 5 V wire with its diode](docs/images/psi-qtpy-socket.png)
+
+The drawing is also a page, [docs/qtpy-socket.html](docs/qtpy-socket.html), to open in a browser.
+
 Two socket pins and one wire carry everything:
 
 | PSI Pro | QT Py | |

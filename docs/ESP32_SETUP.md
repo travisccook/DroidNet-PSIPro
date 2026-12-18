@@ -17,6 +17,8 @@ mesh by itself, with no serial wire. If you keep the Pro Micro, you need nothing
 
 ## Two socket pins and a 5 V wire
 
+![The QT Py in the PSI Pro's Pro Micro socket](images/psi-qtpy-socket.png)
+
 The board needs these two. Four more may be fitted to hold it (below). The USB connector is at the same end as the Pro Micro's.
 
 | PSI Pro socket | QT Py pin |
